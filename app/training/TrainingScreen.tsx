@@ -254,6 +254,7 @@ export default function TrainingScreen({
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const announcedSecondRef = useRef<number | null>(null);
+  const preAnnouncedRef = useRef(false);
   const startAnnouncedRef = useRef(false);
 
   const exerciseId =
@@ -325,6 +326,7 @@ export default function TrainingScreen({
   const timerFinished = timerRunning && remainingSec === 0;
   const progressPercent =
     cadenceSec > 0 ? Math.round((remainingSec / cadenceSec) * 100) : 0;
+  const isPreSignal = timerRunning && remainingSec <= 5 && remainingSec > 0;
 
   function updateSettings(patch: Partial<TrainingSettings>) {
     const storage = getDefaultStorage();
@@ -398,6 +400,11 @@ export default function TrainingScreen({
   // Beep за 3/2/1 сек до старта и на самом старте подхода.
   useEffect(() => {
     if (intervalStartedAt === null) return;
+    if (remainingSec === 5 && !preAnnouncedRef.current) {
+      preAnnouncedRef.current = true;
+      if (soundEnabled) beep(720, 0.08);
+      if (speechEnabled) speak("Приготовьтесь");
+    }
     if (remainingSec >= 1 && remainingSec <= 3 && announcedSecondRef.current !== remainingSec) {
       announcedSecondRef.current = remainingSec;
       if (soundEnabled) beep(660, 0.12);
@@ -414,6 +421,7 @@ export default function TrainingScreen({
 
   function resetAnnouncer() {
     announcedSecondRef.current = null;
+    preAnnouncedRef.current = false;
     startAnnouncedRef.current = false;
   }
 
@@ -648,7 +656,7 @@ export default function TrainingScreen({
               </Link>
             </p>
             <p
-              className="font-mono text-6xl font-semibold tabular-nums sm:text-7xl"
+              className={`font-mono text-6xl font-semibold tabular-nums sm:text-7xl ${isPreSignal ? "text-amber-400" : "text-white"}`}
               aria-live="off"
             >
               {formatClock(remainingSec)}
@@ -657,7 +665,9 @@ export default function TrainingScreen({
               {timerFinished
                 ? "Пора начинать подход"
                 : timerRunning
-                  ? `Интервал ${cadenceSec} сек · лимит ${timeCapMinutes} мин · идёт отсчёт`
+                  ? isPreSignal
+                    ? `Приготовьтесь — старт через ${remainingSec} сек`
+                    : `Интервал ${cadenceSec} сек · лимит ${timeCapMinutes} мин · идёт отсчёт`
                   : `Интервал ${cadenceSec} сек · лимит ${timeCapMinutes} мин · таймер остановлен`}
             </p>
           </div>
@@ -714,7 +724,7 @@ export default function TrainingScreen({
 
         <div className="mt-6 h-2 overflow-hidden rounded-full bg-zinc-800">
           <div
-            className="h-full rounded-full bg-emerald-500 transition-[width] duration-200"
+            className={`h-full rounded-full transition-[width] duration-200 ${isPreSignal ? "bg-amber-400" : "bg-emerald-500"}`}
             style={{ width: `${progressPercent}%` }}
           />
         </div>

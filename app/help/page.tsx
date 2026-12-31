@@ -70,6 +70,7 @@ export default function HelpPage() {
         <nav aria-label="Разделы справки" className="flex flex-wrap gap-2 pt-1">
           {[
             ["#essence", "Суть метода"],
+            ["#no-gym", "Зачем без зала"],
             ["#timer", "Таймер"],
             ["#format", "Запись серии"],
             ["#glossary", "Словарь терминов"],
@@ -108,6 +109,35 @@ export default function HelpPage() {
           где именно вы остановились, и по динамике хвоста удобно следить за
           прогрессом.
         </p>
+      </section>
+
+      <section id="no-gym" className={`${cardClassName} scroll-mt-6 space-y-3`}>
+        <h2 className={sectionTitleClassName}>Зачем это нужно без зала</h2>
+        <ul className="list-disc space-y-2 leading-7 text-zinc-700 dark:text-zinc-200">
+          <li>
+            <strong className="font-semibold">Комфортный учёт.</strong> Не нужно
+            записывать каждый отказ и считать повторения до единицы: зафиксировали
+            подходы и хвост — приложение само посчитает очки полезной работы и покажет
+            динамику по неделям.
+          </li>
+          <li>
+            <strong className="font-semibold">Работа от ~30% максимума.</strong> Вес
+            берётся небольшой — примерно треть от того, что вы могли бы поднять один
+            раз (это называют «1ПМ»). Метод работает не рекордами на раз, а объёмом и
+            частотой подходов.
+          </li>
+          <li>
+            <strong className="font-semibold">Кардио-эффект.</strong> Короткие отдыхи
+            между подходами держат пульс повышенным: тренировка получается одновременно
+            силовой и кардио, без отдельной беговой сессии.
+          </li>
+          <li>
+            <strong className="font-semibold">Запасной короткий формат.</strong> В день,
+            когда нет сил или времени, выручает «Короткий минимум» — один подход почти
+            до отказа на экране тренировки. Это лучше, чем пропуск: привычка и ритм
+            сохраняются.
+          </li>
+        </ul>
       </section>
 
       <section id="timer" className={`${cardClassName} scroll-mt-6 space-y-3`}>

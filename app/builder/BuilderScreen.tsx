@@ -519,6 +519,18 @@ export default function BuilderScreen() {
         </p>
       </div>
 
+      <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/60">
+        <p className="font-medium text-amber-900 dark:text-amber-100">
+          Нет пока ни одного чистого повторения?
+        </p>
+        <p className="mt-1 text-sm leading-6 text-amber-800 dark:text-amber-200">
+          Начните с подводящих вариантов: подтягивания — с резинкой, с поддержкой ног
+          или прыжком вверх с медленным опусканием; брусья — с упора на коленях;
+          отжимания — с колен или от возвышения (дивана, скамьи). Подводящие варианты
+          засчитываются как обычные подходы — «пятёрки» придут сами.
+        </p>
+      </div>
+
       {/* Шаблоны */}
       <div>
         <h2 className="text-lg font-semibold">Готовые шаблоны</h2>
@@ -547,6 +559,14 @@ export default function BuilderScreen() {
                   Пара для баланса ног: присед развивает квадрицепс и ягодицы, обратные
                   скандинавские догружают квадрицепс и включают бицепс бедра —
                   передняя и задняя поверхность работают вместе.
+                </p>
+              ) : null}
+              {["template-upper-base", "template-upper-split", "template-gym"].includes(
+                template.id,
+              ) ? (
+                <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
+                  После основных блоков по желанию — добивка рук: сгибания на бицепс и
+                  разгибания на трицепс коротко, почти до отказа, одной мышцей.
                 </p>
               ) : null}
               <ul className="mt-3 flex-1 space-y-1.5 pb-4 text-sm text-zinc-700 dark:text-zinc-200">
