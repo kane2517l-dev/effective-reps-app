@@ -21,6 +21,7 @@ export default async function TrainingPage({
     timeCapMinutes?: string | string[];
     blocks?: string | string[];
     blockIndex?: string | string[];
+    intensityLabel?: string | string[];
   }>;
 }) {
   const params = await searchParams;
@@ -32,6 +33,7 @@ export default async function TrainingPage({
       initialTimeCapMinutes={firstValue(params.timeCapMinutes)}
       initialBlocks={firstValue(params.blocks)}
       initialBlockIndex={firstValue(params.blockIndex)}
+      initialIntensityLabel={firstValue(params.intensityLabel)}
     />
   );
 }

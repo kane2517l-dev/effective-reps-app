@@ -23,8 +23,14 @@ export interface KeyValueStorage {
 /** Один засчитанный подход внутри серии. */
 export interface RecordedSet {
   reps: number;
-  kind: 'full' | 'tail';
+  /** 'short' — одиночный подход режима «Короткий минимум» (серия из одного подхода). */
+  kind: 'full' | 'tail' | 'short';
   cheating: boolean;
+  /**
+   * Укороченная амплитуда: влияет только на текстовую пометку в истории и разборе,
+   * базовая формула eReps не меняется.
+   */
+  shortAmplitude?: boolean;
   /** ISO-дата и время засчитывания. */
   at: string;
 }
@@ -35,6 +41,8 @@ export interface WorkoutHistoryRecord {
   savedAt: string;
   exerciseId: string;
   exerciseName: string;
+  /** Интенсивность блока на момент тренировки («56 см», «16 кг»), если задана. */
+  intensityLabel?: string;
   series: SetSeries;
   sets: RecordedSet[];
   curve: SeriesCurve;
