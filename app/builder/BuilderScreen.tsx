@@ -63,13 +63,34 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function trainingUrl(block: WorkoutBlock): string {
+function trainingUrl(
+  block: WorkoutBlock,
+  programBlocks?: readonly WorkoutBlock[],
+  blockIndex = 0,
+): string {
   const params = new URLSearchParams({
     exerciseId: block.exercise.id,
     cadenceSec: String(block.series.cadenceSec),
     targetReps: String(block.series.targetReps),
     timeCapMinutes: String(block.timeCapMinutes ?? DEFAULT_TIME_CAP_MINUTES),
   });
+  if (programBlocks && programBlocks.length > 1) {
+    params.set("blockIndex", String(Math.min(blockIndex, programBlocks.length - 1)));
+    params.set(
+      "blocks",
+      programBlocks
+        .map((item) =>
+          [
+            encodeURIComponent(item.exercise.id),
+            item.series.cadenceSec,
+            item.series.targetReps,
+            item.series.tailReps,
+            item.timeCapMinutes ?? DEFAULT_TIME_CAP_MINUTES,
+          ].join("."),
+        )
+        .join(","),
+    );
+  }
   return `/training?${params.toString()}`;
 }
 
@@ -82,11 +103,21 @@ interface BlockEditorProps {
   block: WorkoutBlock;
   exercises: readonly Exercise[];
   allowFivesForLegs: boolean;
+  programBlocks?: readonly WorkoutBlock[];
+  blockIndex?: number;
   onChange: (nextBlock: WorkoutBlock) => void;
   onDelete: () => void;
 }
 
-function BlockEditor({ block, exercises, allowFivesForLegs, onChange, onDelete }: BlockEditorProps) {
+function BlockEditor({
+  block,
+  exercises,
+  allowFivesForLegs,
+  programBlocks,
+  blockIndex = 0,
+  onChange,
+  onDelete,
+}: BlockEditorProps) {
   const [dslText, setDslText] = useState(() => formatSetSeries(block.series));
   const [dslError, setDslError] = useState<string | null>(null);
 
@@ -299,7 +330,7 @@ function BlockEditor({ block, exercises, allowFivesForLegs, onChange, onDelete }
       ) : null}
 
       <Link
-        href={trainingUrl(block)}
+        href={trainingUrl(block, programBlocks, blockIndex)}
         className="mt-3 inline-flex min-h-12 items-center justify-center rounded-xl bg-emerald-600 px-5 text-base font-semibold text-white transition hover:bg-emerald-500"
       >
         Запустить в тренировке
@@ -477,6 +508,13 @@ export default function BuilderScreen() {
                   : "Без шаблона"}{" "}
                 · блоков: {template.blocks.length}
               </p>
+              {template.id === "template-fbi-minimal" ? (
+                <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
+                  Это пример сессии из одного блока (акцент на ноги). Для тренировки
+                  всего тела добавьте блоки в копию программы или переключайте
+                  упражнения прямо на экране «Тренировка».
+                </p>
+              ) : null}
               <ul className="mt-3 flex-1 space-y-1.5 pb-4 text-sm text-zinc-700 dark:text-zinc-200">
                 {template.blocks.map((block) => (
                   <li key={block.id}>
@@ -555,7 +593,7 @@ export default function BuilderScreen() {
                   </button>
                   {firstBlock(program) ? (
                     <Link
-                      href={trainingUrl(firstBlock(program))}
+                      href={trainingUrl(firstBlock(program), program.blocks, 0)}
                       className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900"
                     >
                       Запустить в тренировке
@@ -652,11 +690,13 @@ export default function BuilderScreen() {
             </p>
           ) : (
             <div className="space-y-3">
-              {selectedProgram.blocks.map((block) => (
+              {selectedProgram.blocks.map((block, blockIndex) => (
                 <BlockEditor
                   key={block.id}
                   block={block}
                   exercises={allExercises}
+                  programBlocks={selectedProgram.blocks}
+                  blockIndex={blockIndex}
                   allowFivesForLegs={allowFivesForLegs}
                   onChange={(nextBlock) =>
                     updateProgram(selectedProgram.id, (current) => ({
@@ -676,6 +716,16 @@ export default function BuilderScreen() {
               ))}
             </div>
           )}
+
+          {selectedProgram.blocks.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => addBlock(selectedProgram)}
+              className="min-h-12 w-full rounded-xl border border-dashed border-emerald-400 px-5 text-base font-semibold text-emerald-700 transition hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/50 sm:w-auto"
+            >
+              + Добавить блок
+            </button>
+          ) : null}
 
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
             Изменения блоков сохраняются автоматически в localStorage.
