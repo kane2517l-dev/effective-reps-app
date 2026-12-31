@@ -1,0 +1,875 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  BASE_EFFECTIVE_REPS_CAP,
+  DEFAULT_CADENCE_SEC,
+  DEFAULT_TIME_CAP_MINUTES,
+  calculateEReps,
+  collectWarnings,
+  formatSetSeries,
+  suggestNextStep,
+  type MuscleGroup,
+  type ProgressionAction,
+  type SetSeries,
+} from "@/lib/ereps";
+import { EXERCISE_PRESETS } from "@/lib/presets";
+import {
+  HISTORY_STORAGE_KEY,
+  SETTINGS_STORAGE_KEY,
+  appendHistory,
+  clearHistory,
+  getDefaultStorage,
+  parseHistory,
+  parseSettings,
+  saveSettings,
+  type RecordedSet,
+  type TrainingSettings,
+  type WorkoutHistoryRecord,
+} from "@/lib/storage";
+
+const TARGET_REPS = BASE_EFFECTIVE_REPS_CAP;
+const MIN_CADENCE_INPUT_SEC = 5;
+const MAX_CADENCE_INPUT_SEC = 600;
+const TIME_CAP_MINUTES = DEFAULT_TIME_CAP_MINUTES;
+
+const MUSCLE_NAMES_RU: Record<MuscleGroup, string> = {
+  chest: "грудь",
+  back: "спина",
+  shoulders: "плечи",
+  biceps: "бицепс",
+  triceps: "трицепс",
+  forearms: "предплечья",
+  traps: "трапеции",
+  core: "кор",
+  quads: "квадрицепс",
+  hamstrings: "задняя поверхность бедра",
+  glutes: "ягодицы",
+  calves: "голени",
+};
+
+const ACTION_LABELS_RU: Record<ProgressionAction, string> = {
+  "add-set": "Добавить подход",
+  "reduce-cadence": "Снизить интервал",
+  "increase-reps": "Поднять повторения",
+  "increase-difficulty": "Усложнить упражнение",
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function formatClock(totalSec: number): string {
+  const minutes = Math.floor(totalSec / 60);
+  const seconds = totalSec % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function createRecordId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+const STORAGE_CHANGED_EVENT = "ereps-storage-changed";
+
+function subscribeToStorage(onStoreChange: () => void): () => void {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(STORAGE_CHANGED_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(STORAGE_CHANGED_EVENT, onStoreChange);
+  };
+}
+
+function notifyStorageChanged() {
+  window.dispatchEvent(new Event(STORAGE_CHANGED_EVENT));
+}
+
+function getSettingsRaw(): string | null {
+  try {
+    return window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function getHistoryRaw(): string | null {
+  try {
+    return window.localStorage.getItem(HISTORY_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function getServerRaw(): string | null {
+  return null;
+}
+
+export default function TrainingScreen() {
+  const [exerciseId, setExerciseId] = useState(EXERCISE_PRESETS[1].id);
+  const [cadenceSec, setCadenceSec] = useState(DEFAULT_CADENCE_SEC);
+  const [sets, setSets] = useState<RecordedSet[]>([]);
+  const [showTailPicker, setShowTailPicker] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [finishedElapsedMinutes, setFinishedElapsedMinutes] = useState(0);
+  const [sessionStartedAt, setSessionStartedAt] = useState<number | null>(null);
+  const [intervalStartedAt, setIntervalStartedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const settingsRaw = useSyncExternalStore(
+    subscribeToStorage,
+    getSettingsRaw,
+    getServerRaw,
+  );
+  const historyRaw = useSyncExternalStore(subscribeToStorage, getHistoryRaw, getServerRaw);
+  const settings = useMemo(() => parseSettings(settingsRaw), [settingsRaw]);
+  const { allowFivesForLegs, soundEnabled, speechEnabled, curve } = settings;
+  const history = useMemo(() => parseHistory(historyRaw), [historyRaw]);
+  const [savedRecord, setSavedRecord] = useState<WorkoutHistoryRecord | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const announcedSecondRef = useRef<number | null>(null);
+  const startAnnouncedRef = useRef(false);
+
+  const exercise = EXERCISE_PRESETS.find((item) => item.id === exerciseId) ?? EXERCISE_PRESETS[0];
+  const fullSets = sets.filter((set) => set.kind === "full").length;
+  const tailReps = sets.find((set) => set.kind === "tail")?.reps ?? 0;
+  const lastSet = sets[sets.length - 1];
+
+  const draftSeries: SetSeries = {
+    completedSets: fullSets,
+    targetReps: TARGET_REPS,
+    tailReps,
+    cadenceSec,
+  };
+
+  const result = useMemo(
+    () =>
+      fullSets >= 1
+        ? calculateEReps(draftSeries, {
+            curve,
+            exercise,
+            settings: { allowFivesForLegs },
+          })
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- draftSeries собирается из примитивов ниже
+    [fullSets, tailReps, cadenceSec, curve, exercise, allowFivesForLegs],
+  );
+
+  const previewWarnings = useMemo(
+    () =>
+      result?.warnings ??
+      collectWarnings(draftSeries, exercise, { allowFivesForLegs }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- draftSeries собирается из примитивов ниже
+    [result, exercise, allowFivesForLegs, fullSets, tailReps, cadenceSec],
+  );
+
+  const suggestion =
+    finished && fullSets >= 1
+      ? suggestNextStep({
+          series: draftSeries,
+          elapsedMinutes: finishedElapsedMinutes,
+          timeCapMinutes: TIME_CAP_MINUTES,
+          exercise,
+        })
+      : null;
+
+  const remainingSec = useMemo(() => {
+    if (intervalStartedAt === null) return cadenceSec;
+    const elapsedSec = Math.floor((now - intervalStartedAt) / 1000);
+    return clamp(cadenceSec - elapsedSec, 0, cadenceSec);
+  }, [intervalStartedAt, now, cadenceSec]);
+
+  const timerRunning = intervalStartedAt !== null;
+  const timerFinished = timerRunning && remainingSec === 0;
+  const progressPercent =
+    cadenceSec > 0 ? Math.round((remainingSec / cadenceSec) * 100) : 0;
+
+  function updateSettings(patch: Partial<TrainingSettings>) {
+    const storage = getDefaultStorage();
+    if (!storage) return;
+    saveSettings(storage, { ...settings, ...patch });
+    notifyStorageChanged();
+  }
+
+  // Тик таймера: отсчёт идёт от intervalStartedAt (старт подхода / последнее засчитывание).
+  useEffect(() => {
+    if (intervalStartedAt === null) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 200);
+    return () => window.clearInterval(timer);
+  }, [intervalStartedAt]);
+
+  function ensureAudioContext(): AudioContext | null {
+    try {
+      if (!audioContextRef.current) {
+        const AudioContextCtor =
+          window.AudioContext ??
+          (window as Window & { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (!AudioContextCtor) return null;
+        audioContextRef.current = new AudioContextCtor();
+      }
+      if (audioContextRef.current.state === "suspended") {
+        void audioContextRef.current.resume();
+      }
+      return audioContextRef.current;
+    } catch {
+      return null;
+    }
+  }
+
+  function beep(frequencyHz: number, durationSec: number) {
+    const context = ensureAudioContext();
+    if (!context) return;
+    try {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = frequencyHz;
+      gain.gain.setValueAtTime(0.0001, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.25, context.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(
+        0.0001,
+        context.currentTime + durationSec,
+      );
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + durationSec + 0.05);
+    } catch {
+      // Звук — опциональная подсказка: отказ браузера не должен ломать тренировку.
+    }
+  }
+
+  function speak(text: string) {
+    try {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "ru-RU";
+      utterance.rate = 1;
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      // Web Speech API опционален и может быть недоступен.
+    }
+  }
+
+  // Beep за 3/2/1 сек до старта и на самом старте подхода.
+  useEffect(() => {
+    if (intervalStartedAt === null) return;
+    if (remainingSec >= 1 && remainingSec <= 3 && announcedSecondRef.current !== remainingSec) {
+      announcedSecondRef.current = remainingSec;
+      if (soundEnabled) beep(660, 0.12);
+      if (speechEnabled) speak(String(remainingSec));
+    }
+    if (remainingSec === 0 && !startAnnouncedRef.current) {
+      startAnnouncedRef.current = true;
+      if (soundEnabled) beep(880, 0.35);
+      if (speechEnabled) speak("Старт");
+    }
+    // beep/speak намеренно вне зависимостей: эффект срабатывает по remainingSec.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remainingSec, intervalStartedAt, soundEnabled, speechEnabled]);
+
+  function resetAnnouncer() {
+    announcedSecondRef.current = null;
+    startAnnouncedRef.current = false;
+  }
+
+  function startInterval(at: number) {
+    resetAnnouncer();
+    setNow(at);
+    setIntervalStartedAt(at);
+    setSessionStartedAt((prev) => prev ?? at);
+  }
+
+  function stopInterval() {
+    resetAnnouncer();
+    setIntervalStartedAt(null);
+  }
+
+  function adjustCadence(nextCadenceSec: number) {
+    setCadenceSec(clamp(nextCadenceSec, MIN_CADENCE_INPUT_SEC, MAX_CADENCE_INPUT_SEC));
+    resetAnnouncer();
+  }
+
+  function recordFullSet() {
+    ensureAudioContext();
+    // eslint-disable-next-line react-hooks/purity -- обработчик события, не рендер
+    const at = Date.now();
+    setSavedRecord(null);
+    setSaveError(null);
+    setSets((prev) => [
+      ...prev,
+      { reps: TARGET_REPS, kind: "full", cheating: false, at: new Date(at).toISOString() },
+    ]);
+    setFinished(false);
+    setFinishedElapsedMinutes(0);
+    startInterval(at);
+  }
+
+  function finishSeries(extraSet?: RecordedSet) {
+    // eslint-disable-next-line react-hooks/purity -- обработчик события, не рендер
+    const at = Date.now();
+    if (extraSet) {
+      setSets((prev) => [...prev, extraSet]);
+    }
+    setShowTailPicker(false);
+    setFinished(true);
+    setFinishedElapsedMinutes(
+      sessionStartedAt === null ? 0 : Math.max(0, (at - sessionStartedAt) / 60000),
+    );
+    stopInterval();
+    ensureAudioContext();
+    if (soundEnabled) beep(520, 0.15);
+  }
+
+  function recordTailSet(reps: number) {
+    if (fullSets < 1) return;
+    ensureAudioContext();
+    finishSeries({
+      reps,
+      kind: "tail",
+      cheating: false,
+      at: new Date().toISOString(),
+    });
+    if (speechEnabled) speak("Серия завершена");
+  }
+
+  function finishWithoutTail() {
+    if (fullSets < 1) return;
+    ensureAudioContext();
+    finishSeries();
+  }
+
+  function toggleCheatingForLastSet() {
+    if (!lastSet) return;
+    setSets((prev) =>
+      prev.map((set, index) =>
+        index === prev.length - 1 ? { ...set, cheating: !set.cheating } : set,
+      ),
+    );
+  }
+
+  function undoLastSet() {
+    if (sets.length === 0) return;
+    const nextSets = sets.slice(0, -1);
+    setSets(nextSets);
+    setFinished(false);
+    setFinishedElapsedMinutes(0);
+    setShowTailPicker(false);
+    setSaveError(null);
+    stopInterval();
+    if (nextSets.length === 0) {
+      setSessionStartedAt(null);
+    }
+  }
+
+  function saveSeries() {
+    if (!result || !finished) return;
+    const storage = getDefaultStorage();
+    if (!storage) {
+      setSaveError("localStorage недоступен в этом браузере — серия не сохранена.");
+      return;
+    }
+    try {
+      const record: WorkoutHistoryRecord = {
+        id: createRecordId(),
+        savedAt: new Date().toISOString(),
+        exerciseId: exercise.id,
+        exerciseName: exercise.name,
+        series: draftSeries,
+        sets,
+        curve,
+        result: {
+          baseEReps: result.baseEReps,
+          seriesEReps: result.seriesEReps,
+          muscleEReps: result.muscleEReps,
+        },
+        warnings: result.warnings,
+        suggestion,
+      };
+      appendHistory(storage, record);
+      notifyStorageChanged();
+      setSavedRecord(record);
+      setSaveError(null);
+      setSets([]);
+      setFinished(false);
+      setFinishedElapsedMinutes(0);
+      setShowTailPicker(false);
+      setSessionStartedAt(null);
+      stopInterval();
+    } catch {
+      setSaveError("Не удалось сохранить серию в localStorage (возможно, переполнено хранилище).");
+    }
+  }
+
+  function clearStoredHistory() {
+    const storage = getDefaultStorage();
+    if (!storage) return;
+    if (!window.confirm("Очистить всю историю тренировок в localStorage?")) return;
+    clearHistory(storage);
+    notifyStorageChanged();
+    setSavedRecord(null);
+  }
+
+  const muscleEntries = result ? Object.entries(result.muscleEReps) : [];
+
+  return (
+    <section className="space-y-5 py-6">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Тренировка</h1>
+        <p className="max-w-2xl text-sm leading-6 text-zinc-600 dark:text-zinc-400 sm:text-base">
+          Интервал считается start-to-start: от старта подхода к старту следующего. После
+          засчитывания подхода таймер отсчитывает интервал до следующего старта.
+        </p>
+      </div>
+
+      {/* Таймер */}
+      <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+              До старта следующего подхода
+            </p>
+            <p
+              className="font-mono text-5xl font-semibold tabular-nums sm:text-6xl"
+              aria-live="off"
+            >
+              {formatClock(remainingSec)}
+            </p>
+            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+              {timerFinished
+                ? "Пора начинать подход"
+                : timerRunning
+                  ? `Интервал ${cadenceSec} сек · идёт отсчёт`
+                  : `Интервал ${cadenceSec} сек · таймер остановлен`}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                ensureAudioContext();
+                if (timerRunning) {
+                  stopInterval();
+                } else {
+                  // eslint-disable-next-line react-hooks/purity -- обработчик события, не рендер
+                  startInterval(Date.now());
+                }
+              }}
+              className="min-h-11 rounded-xl bg-zinc-900 px-4 text-sm font-medium text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            >
+              {timerRunning ? "Сброс таймера" : "Старт интервала"}
+            </button>
+            <div className="flex gap-2" role="group" aria-label="Звуковые подсказки">
+              <button
+                type="button"
+                aria-pressed={soundEnabled}
+                onClick={() => {
+                  ensureAudioContext();
+                  updateSettings({ soundEnabled: !soundEnabled });
+                }}
+                className={`min-h-11 rounded-xl px-3 text-sm font-medium transition ${
+                  soundEnabled
+                    ? "bg-emerald-600 text-white hover:bg-emerald-500"
+                    : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300"
+                }`}
+              >
+                Звук: {soundEnabled ? "вкл" : "выкл"}
+              </button>
+              <button
+                type="button"
+                aria-pressed={speechEnabled}
+                onClick={() => {
+                  ensureAudioContext();
+                  updateSettings({ speechEnabled: !speechEnabled });
+                }}
+                className={`min-h-11 rounded-xl px-3 text-sm font-medium transition ${
+                  speechEnabled
+                    ? "bg-emerald-600 text-white hover:bg-emerald-500"
+                    : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300"
+                }`}
+              >
+                Голос: {speechEnabled ? "вкл" : "выкл"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+          <div
+            className="h-full rounded-full bg-emerald-500 transition-[width] duration-200"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="text-sm text-zinc-600 dark:text-zinc-300">Интервал:</span>
+          <button
+            type="button"
+            onClick={() => adjustCadence(cadenceSec - 15)}
+            className="min-h-11 rounded-xl bg-zinc-200 px-4 text-sm font-medium hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+          >
+            −15 сек
+          </button>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={MIN_CADENCE_INPUT_SEC}
+            max={MAX_CADENCE_INPUT_SEC}
+            step={5}
+            value={cadenceSec}
+            onChange={(event) => {
+              const value = Number.parseInt(event.target.value, 10);
+              if (!Number.isNaN(value)) adjustCadence(value);
+            }}
+            aria-label="Интервал в секундах"
+            className="min-h-11 w-24 rounded-xl border border-zinc-300 bg-white px-3 text-center text-base font-medium tabular-nums dark:border-zinc-700 dark:bg-zinc-950"
+          />
+          <span className="text-sm text-zinc-500">сек</span>
+          <button
+            type="button"
+            onClick={() => adjustCadence(cadenceSec + 15)}
+            className="min-h-11 rounded-xl bg-zinc-200 px-4 text-sm font-medium hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+          >
+            +15 сек
+          </button>
+        </div>
+      </div>
+
+      {/* Предупреждения (неблокирующие): видны сразу при настройке серии */}
+      {previewWarnings.length > 0 ? (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/60">
+          <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+            Предупреждения (не блокируют тренировку)
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-amber-800 dark:text-amber-300">
+            {previewWarnings.map((warning) => (
+              <li key={warning.code}>{warning.message}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {/* Карточка текущего подхода */}
+      <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <label
+          htmlFor="exercise-select"
+          className="text-sm font-medium text-zinc-600 dark:text-zinc-300"
+        >
+          Упражнение
+        </label>
+        <select
+          id="exercise-select"
+          value={exerciseId}
+          disabled={sets.length > 0}
+          onChange={(event) => setExerciseId(event.target.value)}
+          className="mt-2 min-h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 text-base font-medium disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950"
+        >
+          {EXERCISE_PRESETS.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+        {sets.length > 0 ? (
+          <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+            Упражнение зафиксировано до завершения серии (откатите или сохраните серию).
+          </p>
+        ) : null}
+
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          <label className="flex cursor-pointer items-center gap-2 text-zinc-700 dark:text-zinc-200">
+            <input
+              id="allow-fives-for-legs"
+              type="checkbox"
+              checked={allowFivesForLegs}
+              onChange={(event) =>
+                updateSettings({ allowFivesForLegs: event.target.checked })
+              }
+              className="h-5 w-5 accent-emerald-600"
+            />
+            Разрешаю «пятёрки» для ног (allowFivesForLegs)
+          </label>
+        </div>
+
+        <div className="mt-5">
+          <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">
+            Подходов засчитано: {fullSets}
+            {tailReps > 0 ? ` · хвост: ${tailReps}` : ""}
+          </p>
+          {sets.length > 0 ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {sets.map((set, index) => (
+                <span
+                  key={`${set.at}-${index}`}
+                  className="rounded-full bg-zinc-100 px-3 py-1 text-sm text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                >
+                  {index + 1}. {set.kind === "tail" ? `хвост ${set.reps}` : `${set.reps} повторений`}
+                  {set.cheating ? " · читинг" : ""}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+              Серия ещё не начата — нажмите «+5 (Выполнено)» после подхода.
+            </p>
+          )}
+        </div>
+
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={recordFullSet}
+            disabled={finished}
+            className="min-h-16 rounded-2xl bg-emerald-600 px-5 text-lg font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            +5 (Выполнено)
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowTailPicker((prev) => !prev)}
+            disabled={finished || fullSets < 1}
+            aria-expanded={showTailPicker}
+            className="min-h-16 rounded-2xl bg-amber-500 px-5 text-lg font-semibold text-white transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Хвост / Отказ
+          </button>
+        </div>
+
+        {showTailPicker && !finished ? (
+          <div className="mt-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950">
+            <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
+              Сколько повторений в хвосте? Серия завершится.
+            </p>
+            <div className="mt-3 grid grid-cols-4 gap-2">
+              {[1, 2, 3, 4].map((reps) => (
+                <button
+                  key={reps}
+                  type="button"
+                  onClick={() => recordTailSet(reps)}
+                  className="min-h-14 rounded-xl bg-zinc-900 text-lg font-semibold text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+                >
+                  {reps}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={toggleCheatingForLastSet}
+            disabled={!lastSet}
+            aria-pressed={lastSet?.cheating ?? false}
+            className={`min-h-14 rounded-2xl px-5 text-base font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+              lastSet?.cheating
+                ? "bg-red-600 text-white hover:bg-red-500"
+                : "bg-zinc-200 text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+            }`}
+          >
+            {lastSet?.cheating ? "☑ Читинг / неполная амплитуда" : "☐ Читинг / неполная амплитуда"}
+          </button>
+          <button
+            type="button"
+            onClick={undoLastSet}
+            disabled={sets.length === 0}
+            className="min-h-14 rounded-2xl bg-zinc-200 px-5 text-base font-semibold text-zinc-800 transition hover:bg-zinc-300 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+          >
+            Откат (убрать последний подход)
+          </button>
+        </div>
+
+        {!finished && fullSets >= 1 ? (
+          <button
+            type="button"
+            onClick={finishWithoutTail}
+            className="mt-3 min-h-12 w-full rounded-2xl border border-zinc-300 px-5 text-base font-medium transition hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            Завершить серию без хвоста
+          </button>
+        ) : null}
+
+        {/* Разбор расчёта eReps */}
+        <details className="mt-5 rounded-2xl border border-zinc-200 dark:border-zinc-800">
+          <summary className="cursor-pointer px-4 py-3 text-base font-medium">
+            Разбор расчета eReps
+          </summary>
+          <div className="space-y-3 border-t border-zinc-200 px-4 py-4 text-sm leading-6 dark:border-zinc-800">
+            <p>
+              <span className="font-medium">Серия:</span>{" "}
+              {result ? formatSetSeries(draftSeries) : "— (засчитайте первый подход)"}
+            </p>
+            <p className="text-zinc-600 dark:text-zinc-300">
+              Уровень 1: базовый вклад подхода — min(reps, 5). Уровень 2: кривая серии по
+              полным подходам и хвосту с учётом интервала. Уровень 3: умножение на
+              коэффициенты мышц упражнения.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">Профиль кривой:</span>
+              {(["linear", "hyperbolic"] as const).map((profile) => (
+                <button
+                  key={profile}
+                  type="button"
+                  aria-pressed={curve === profile}
+                  onClick={() => updateSettings({ curve: profile })}
+                  className={`min-h-10 rounded-full px-4 text-sm font-medium transition ${
+                    curve === profile
+                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                      : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-200"
+                  }`}
+                >
+                  {profile === "linear" ? "linear (линейная)" : "hyperbolic"}
+                </button>
+              ))}
+            </div>
+            {result ? (
+              <>
+                <p>
+                  <span className="font-medium">Базовый eReps последнего подхода:</span>{" "}
+                  {result.baseEReps}
+                </p>
+                <p>
+                  <span className="font-medium">seriesEReps ({curve}):</span>{" "}
+                  {result.seriesEReps}
+                </p>
+                <div>
+                  <p className="font-medium">Вклад по мышцам:</p>
+                  {muscleEntries.length > 0 ? (
+                    <ul className="mt-1 list-disc space-y-1 pl-5 text-zinc-700 dark:text-zinc-200">
+                      {muscleEntries.map(([group, value]) => (
+                        <li key={group}>
+                          {MUSCLE_NAMES_RU[group as MuscleGroup]}: {value}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-zinc-500">Нет данных по мышцам.</p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="text-zinc-500">
+                Расчёт появится после первого засчитанного подхода.
+              </p>
+            )}
+          </div>
+        </details>
+      </div>
+
+      {/* Завершение серии */}
+      {finished && result ? (
+        <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/50">
+          <h2 className="text-lg font-semibold">Серия завершена: {formatSetSeries(draftSeries)}</h2>
+          <p className="mt-1 text-sm text-zinc-700 dark:text-zinc-200">
+            {exercise.name} · seriesEReps ({curve}): {result.seriesEReps}
+          </p>
+
+          {result.warnings.length > 0 ? (
+            <div className="mt-3">
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">
+                Предупреждения (не блокируют сохранение):
+              </p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-6 text-amber-800 dark:text-amber-200">
+                {result.warnings.map((warning) => (
+                  <li key={warning.code}>{warning.message}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-zinc-700 dark:text-zinc-200">Предупреждений нет.</p>
+          )}
+
+          {suggestion ? (
+            <div className="mt-3 rounded-xl bg-white/70 p-3 dark:bg-zinc-950/50">
+              <p className="text-sm font-semibold">
+                Подсказка на следующую тренировку: {ACTION_LABELS_RU[suggestion.action]}
+              </p>
+              <p className="mt-1 text-sm leading-6 text-zinc-700 dark:text-zinc-200">
+                {suggestion.reason}
+              </p>
+              <p className="mt-1 font-mono text-sm tabular-nums">
+                {formatSetSeries(suggestion.nextSeries)}
+              </p>
+            </div>
+          ) : null}
+
+          {saveError ? (
+            <p className="mt-3 text-sm font-medium text-red-700 dark:text-red-300">{saveError}</p>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={saveSeries}
+            className="mt-4 min-h-14 w-full rounded-2xl bg-emerald-600 px-5 text-lg font-semibold text-white transition hover:bg-emerald-500"
+          >
+            Сохранить серию в историю
+          </button>
+          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
+            До сохранения серию можно поправить кнопкой «Откат» выше.
+          </p>
+        </div>
+      ) : null}
+
+      {savedRecord ? (
+        <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/60">
+          <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-100">
+            Серия сохранена в localStorage: {formatSetSeries(savedRecord.series)}
+          </p>
+          {savedRecord.suggestion ? (
+            <p className="mt-1 text-sm leading-6 text-emerald-800 dark:text-emerald-200">
+              Подсказка на следующую тренировку ({ACTION_LABELS_RU[savedRecord.suggestion.action]}):{" "}
+              {savedRecord.suggestion.reason}
+            </p>
+          ) : null}
+          {savedRecord.warnings.length > 0 ? (
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-6 text-emerald-800 dark:text-emerald-200">
+              {savedRecord.warnings.map((warning) => (
+                <li key={warning.code}>{warning.message}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* История (localStorage) */}
+      <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold">История тренировок (localStorage)</h2>
+          {history.length > 0 ? (
+            <button
+              type="button"
+              onClick={clearStoredHistory}
+              className="min-h-10 rounded-xl bg-zinc-200 px-3 text-sm font-medium hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+            >
+              Очистить
+            </button>
+          ) : null}
+        </div>
+        {history.length > 0 ? (
+          <ul className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">
+            {history.slice(0, 5).map((record) => (
+              <li key={record.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
+                <span className="font-medium">{record.exerciseName}</span>
+                <span className="font-mono tabular-nums">{formatSetSeries(record.series)}</span>
+                <span className="text-zinc-500">
+                  eReps {record.result.seriesEReps} ·{" "}
+                  {new Date(record.savedAt).toLocaleString("ru-RU")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+            Пока пусто — завершите и сохраните первую серию.
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
