@@ -952,7 +952,7 @@ export default function TrainingScreen({
             {history.slice(0, 5).map((record) => (
               <li key={record.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
                 <span className="font-medium">{record.exerciseName}</span>
-                <span className="font-mono tabular-nums">{formatSetSeries(record.series)}</span>
+                <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap tabular-nums dark:bg-zinc-800">{formatSetSeries(record.series)}</span>
                 <span className="text-zinc-500">
                   eReps {record.result.seriesEReps} ·{" "}
                   {new Date(record.savedAt).toLocaleString("ru-RU")}

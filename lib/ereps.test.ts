@@ -37,7 +37,7 @@ const series120: SetSeries = {
 };
 
 describe('parseSetSeries / formatSetSeries', () => {
-  it('разбирает каноническую строку 7x5+3@120', () => {
+  it('разбирает компактную строку 7x5+3@120 (обратная совместимость)', () => {
     expect(parseSetSeries('7x5+3@120')).toEqual({
       completedSets: 7,
       targetReps: 5,
@@ -56,6 +56,17 @@ describe('parseSetSeries / formatSetSeries', () => {
     });
   });
 
+  it('разбирает новый человеческий формат с · и «сек»', () => {
+    expect(parseSetSeries('7 × 5 + 3 · 120 сек')).toEqual(series120);
+    expect(parseSetSeries('5 × 5 · 90 сек')).toEqual({
+      completedSets: 5,
+      targetReps: 5,
+      tailReps: 0,
+      cadenceSec: 90,
+    });
+    expect(() => parseSetSeries('7 × 5 + 3 · 120 сек назад')).toThrow();
+  });
+
   it('допускает отсутствие хвоста и интервала (интервал по умолчанию 120)', () => {
     expect(parseSetSeries('5x5')).toEqual({
       completedSets: 5,
@@ -72,10 +83,10 @@ describe('parseSetSeries / formatSetSeries', () => {
   });
 
   it('форматирует обратно в канонический вид и сохраняет round-trip', () => {
-    expect(formatSetSeries(series120)).toBe('7x5+3@120');
-    expect(formatSetSeries(parseSetSeries('7x5+3@120'))).toBe('7x5+3@120');
-    expect(formatSetSeries({ ...series120, tailReps: 0 })).toBe('7x5@120');
-    expect(formatSetSeries(parseSetSeries('7 × 5 + 3 @ 120'))).toBe('7x5+3@120');
+    expect(formatSetSeries(series120)).toBe('7 × 5 + 3 · 120 сек');
+    expect(formatSetSeries(parseSetSeries('7x5+3@120'))).toBe('7 × 5 + 3 · 120 сек');
+    expect(formatSetSeries({ ...series120, tailReps: 0 })).toBe('7 × 5 · 120 сек');
+    expect(formatSetSeries(parseSetSeries('7 × 5 + 3 @ 120'))).toBe('7 × 5 + 3 · 120 сек');
   });
 
   it('отбрасывает некорректные строки и значения', () => {
@@ -100,7 +111,7 @@ describe('уровень 1: baseEReps', () => {
 });
 
 describe('уровень 2: seriesEReps', () => {
-  it('линейная кривая: 7x5+3@120 = 5*(1+..+7)/8 + 3*8/8 = 20.5', () => {
+  it('линейная кривая: серия 7×5+3 при 120 сек = 5*(1+..+7)/8 + 3*8/8 = 20.5', () => {
     expect(seriesEReps(series120, 'linear')).toBe(20.5);
   });
 
