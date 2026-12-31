@@ -137,6 +137,41 @@ export interface TrainingScreenProps {
   initialCadenceSec?: string;
   initialTargetReps?: string;
   initialTimeCapMinutes?: string;
+  /** Очередь блоков программы из конструктора: "id.cadence.target.tail.timeCap,..." */
+  initialBlocks?: string;
+  initialBlockIndex?: string;
+}
+
+interface ProgramBlockRef {
+  exerciseId: string;
+  cadenceSec: number;
+  targetReps: number;
+  tailReps: number;
+  timeCapMinutes: number;
+}
+
+function parseProgramBlocksParam(value: string | undefined): ProgramBlockRef[] {
+  if (!value) return [];
+  const blocks: ProgramBlockRef[] = [];
+  for (const part of value.split(",")) {
+    const [rawId, cadenceRaw, targetRaw, tailRaw, timeCapRaw] = part.split(".");
+    if (!rawId) continue;
+    let exerciseId = rawId;
+    try {
+      exerciseId = decodeURIComponent(rawId);
+    } catch {
+      exerciseId = rawId;
+    }
+    if (!exerciseId) continue;
+    blocks.push({
+      exerciseId,
+      cadenceSec: parseBoundedIntParam(cadenceRaw, 5, 600, DEFAULT_CADENCE_SEC),
+      targetReps: parseBoundedIntParam(targetRaw, 1, 20, TARGET_REPS),
+      tailReps: parseBoundedIntParam(tailRaw, 0, 20, 0),
+      timeCapMinutes: parseBoundedIntParam(timeCapRaw, 1, 240, TIME_CAP_MINUTES),
+    });
+  }
+  return blocks;
 }
 
 export default function TrainingScreen({
@@ -144,6 +179,8 @@ export default function TrainingScreen({
   initialCadenceSec,
   initialTargetReps,
   initialTimeCapMinutes,
+  initialBlocks,
+  initialBlockIndex,
 }: TrainingScreenProps = {}) {
   const [exerciseSelection, setExerciseSelection] = useState<string | null>(null);
   const [cadenceSec, setCadenceSec] = useState(() =>
@@ -151,6 +188,15 @@ export default function TrainingScreen({
   );
   const [targetReps, setTargetReps] = useState(() =>
     parseBoundedIntParam(initialTargetReps, 1, 20, TARGET_REPS),
+  );
+  const programQueue = parseProgramBlocksParam(initialBlocks);
+  const [blockIndex, setBlockIndex] = useState(() =>
+    parseBoundedIntParam(
+      initialBlockIndex,
+      0,
+      Math.max(0, programQueue.length - 1),
+      0,
+    ),
   );
   const [sets, setSets] = useState<RecordedSet[]>([]);
   const [showTailPicker, setShowTailPicker] = useState(false);
@@ -169,9 +215,10 @@ export default function TrainingScreen({
   const { allowFivesForLegs, soundEnabled, speechEnabled, curve } = settings;
   // Лимит времени: query-параметр из конструктора важнее настройки по умолчанию.
   const timeCapMinutes =
-    initialTimeCapMinutes !== undefined
+    programQueue[blockIndex]?.timeCapMinutes ??
+    (initialTimeCapMinutes !== undefined
       ? parseBoundedIntParam(initialTimeCapMinutes, 1, 240, TIME_CAP_MINUTES)
-      : settings.timeCapMinutes;
+      : settings.timeCapMinutes);
   const history = useMemo(() => parseHistory(historyRaw), [historyRaw]);
   const customExercisesRaw = useSyncExternalStore(
     subscribeToStorage,
@@ -203,6 +250,10 @@ export default function TrainingScreen({
         : EXERCISE_PRESETS[1].id;
   const exercise =
     allExercises.find((item) => item.id === exerciseId) ?? EXERCISE_PRESETS[0];
+  const nextBlockRef = programQueue[blockIndex + 1];
+  const nextBlockExercise = nextBlockRef
+    ? allExercises.find((item) => item.id === nextBlockRef.exerciseId)
+    : undefined;
   const fullSets = sets.filter((set) => set.kind === "full").length;
   const tailReps = sets.find((set) => set.kind === "tail")?.reps ?? 0;
   const lastSet = sets[sets.length - 1];
@@ -434,6 +485,25 @@ export default function TrainingScreen({
     if (nextSets.length === 0) {
       setSessionStartedAt(null);
     }
+  }
+
+  function goToNextBlock() {
+    const next = programQueue[blockIndex + 1];
+    if (!next) return;
+    ensureAudioContext();
+    setBlockIndex(blockIndex + 1);
+    setExerciseSelection(next.exerciseId);
+    setTargetReps(next.targetReps);
+    setCadenceSec(next.cadenceSec);
+    setSets([]);
+    setFinished(false);
+    setFinishedElapsedMinutes(0);
+    setShowTailPicker(false);
+    setSavedRecord(null);
+    setSaveError(null);
+    resetAnnouncer();
+    // Таймер (intervalStartedAt) и старт сессии не трогаем: отсчёт продолжается
+    // с новым интервалом, настройки звука/голоса сохраняются как есть.
   }
 
   function saveSeries() {
@@ -672,6 +742,27 @@ export default function TrainingScreen({
         {sets.length > 0 ? (
           <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
             Упражнение зафиксировано до завершения серии (откатите или сохраните серию).
+          </p>
+        ) : null}
+
+        {nextBlockRef ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={goToNextBlock}
+              disabled={sets.length > 0}
+              className="min-h-11 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900"
+            >
+              Следующий блок программы
+            </button>
+            <span className="text-sm text-zinc-500 dark:text-zinc-400">
+              далее: {nextBlockExercise?.name ?? nextBlockRef.exerciseId}
+              {sets.length > 0 ? " · сначала завершите и сохраните серию" : ""}
+            </span>
+          </div>
+        ) : programQueue.length > 1 ? (
+          <p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">
+            Это последний блок программы.
           </p>
         ) : null}
 

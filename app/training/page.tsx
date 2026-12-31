@@ -19,6 +19,8 @@ export default async function TrainingPage({
     cadenceSec?: string | string[];
     targetReps?: string | string[];
     timeCapMinutes?: string | string[];
+    blocks?: string | string[];
+    blockIndex?: string | string[];
   }>;
 }) {
   const params = await searchParams;
@@ -28,6 +30,8 @@ export default async function TrainingPage({
       initialCadenceSec={firstValue(params.cadenceSec)}
       initialTargetReps={firstValue(params.targetReps)}
       initialTimeCapMinutes={firstValue(params.timeCapMinutes)}
+      initialBlocks={firstValue(params.blocks)}
+      initialBlockIndex={firstValue(params.blockIndex)}
     />
   );
 }
