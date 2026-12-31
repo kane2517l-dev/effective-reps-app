@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import ThemeApplier from "./components/ThemeApplier";
 import ServiceWorkerRegistration from "./components/ServiceWorkerRegistration";
+import MainNav from "./components/MainNav";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -20,13 +21,6 @@ export const metadata: Metadata = {
   },
 };
 
-const NAV_ITEMS = [
-  { href: "/training", label: "Тренировка", short: "Тренировка" },
-  { href: "/builder", label: "Конструктор", short: "Конструктор" },
-  { href: "/matrix", label: "Матрица прогресса", short: "Матрица" },
-  { href: "/settings", label: "Настройки", short: "Настройки" },
-  { href: "/help", label: "Справка", short: "Справка" },
-] as const;
 
 export default function RootLayout({
   children,
@@ -38,50 +32,22 @@ export default function RootLayout({
       <body className="min-h-screen bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-50">
         <ThemeApplier />
         <ServiceWorkerRegistration />
-        <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-4 pb-24 sm:px-6 sm:pb-10">
-          <header className="flex items-center justify-between gap-4 py-5">
-            <Link href="/training" className="text-base font-semibold tracking-tight sm:text-lg">
-              Метод эффективных повторений
-            </Link>
-            <span className="hidden text-sm text-zinc-500 sm:inline">eReps · «пятёрки»</span>
+        <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-4 pb-10 sm:px-6">
+          <header className="sticky top-0 z-40 -mx-4 border-b border-zinc-200 bg-zinc-50/90 px-4 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/90 sm:-mx-6 sm:px-6">
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <Link
+                href="/training"
+                className="text-base font-semibold tracking-tight whitespace-nowrap sm:text-lg"
+              >
+                Метод эффективных повторений
+              </Link>
+              <MainNav />
+            </div>
           </header>
 
           <main className="flex-1">{children}</main>
 
-          {/* Десктопная навигация */}
-          <nav
-            aria-label="Основная навигация"
-            className="mt-10 hidden flex-wrap items-center gap-2 border-t border-zinc-200 pt-5 dark:border-zinc-800 sm:flex"
-          >
-            {NAV_ITEMS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="rounded-full px-4 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-200 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
         </div>
-
-        {/* Мобильная нижняя навигация */}
-        <nav
-          aria-label="Основная навигация"
-          className="fixed inset-x-0 bottom-0 z-10 border-t border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95 sm:hidden"
-        >
-          <div className="grid grid-cols-5">
-            {NAV_ITEMS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="flex min-h-14 items-center justify-center px-1 text-center text-[13px] font-medium text-zinc-700 dark:text-zinc-300"
-              >
-                {item.short}
-              </Link>
-            ))}
-          </div>
-        </nav>
       </body>
     </html>
   );
