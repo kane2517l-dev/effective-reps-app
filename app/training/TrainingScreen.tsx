@@ -149,9 +149,6 @@ export default function TrainingScreen({
     parseBoundedIntParam(initialCadenceSec, 5, 600, DEFAULT_CADENCE_SEC),
   );
   const targetReps = parseBoundedIntParam(initialTargetReps, 1, 50, TARGET_REPS);
-  const [timeCapMinutes] = useState(() =>
-    parseBoundedIntParam(initialTimeCapMinutes, 1, 240, TIME_CAP_MINUTES),
-  );
   const [sets, setSets] = useState<RecordedSet[]>([]);
   const [showTailPicker, setShowTailPicker] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -167,6 +164,11 @@ export default function TrainingScreen({
   const historyRaw = useSyncExternalStore(subscribeToStorage, getHistoryRaw, getServerRaw);
   const settings = useMemo(() => parseSettings(settingsRaw), [settingsRaw]);
   const { allowFivesForLegs, soundEnabled, speechEnabled, curve } = settings;
+  // Лимит времени: query-параметр из конструктора важнее настройки по умолчанию.
+  const timeCapMinutes =
+    initialTimeCapMinutes !== undefined
+      ? parseBoundedIntParam(initialTimeCapMinutes, 1, 240, TIME_CAP_MINUTES)
+      : settings.timeCapMinutes;
   const history = useMemo(() => parseHistory(historyRaw), [historyRaw]);
   const customExercisesRaw = useSyncExternalStore(
     subscribeToStorage,

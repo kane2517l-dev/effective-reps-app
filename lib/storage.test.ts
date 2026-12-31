@@ -79,6 +79,9 @@ describe('настройки тренировки', () => {
       soundEnabled: true,
       speechEnabled: false,
       curve: 'linear',
+      timeCapMinutes: 20,
+      theme: 'system',
+      muscleDetailPreset: 'full',
     });
     expect(parseSettings('broken')).toEqual(parseSettings(null));
   });
@@ -90,12 +93,18 @@ describe('настройки тренировки', () => {
       soundEnabled: false,
       speechEnabled: true,
       curve: 'hyperbolic',
+      timeCapMinutes: 30,
+      theme: 'dark',
+      muscleDetailPreset: 'main',
     });
     expect(loadSettings(storage)).toEqual({
       allowFivesForLegs: true,
       soundEnabled: false,
       speechEnabled: true,
       curve: 'hyperbolic',
+      timeCapMinutes: 30,
+      theme: 'dark',
+      muscleDetailPreset: 'main',
     });
   });
 });
@@ -151,5 +160,19 @@ describe('кастомные упражнения', () => {
   it('отфильтровывает невалидные записи', () => {
     expect(parseCustomExercises(JSON.stringify([{ id: 'x' }, exercise])).map((e) => e.id)).toEqual(['c1']);
     expect(parseCustomExercises('broken')).toEqual([]);
+  });
+});
+
+describe('новые поля настроек', () => {
+  it('ограничивает timeCapMinutes диапазоном 1..240', () => {
+    expect(parseSettings(JSON.stringify({ timeCapMinutes: 999 })).timeCapMinutes).toBe(240);
+    expect(parseSettings(JSON.stringify({ timeCapMinutes: 0 })).timeCapMinutes).toBe(1);
+    expect(parseSettings(JSON.stringify({ timeCapMinutes: 'x' })).timeCapMinutes).toBe(20);
+  });
+
+  it('отбрасывает невалидные тему и пресет мышц', () => {
+    const parsed = parseSettings(JSON.stringify({ theme: 'rainbow', muscleDetailPreset: 'all' }));
+    expect(parsed.theme).toBe('system');
+    expect(parsed.muscleDetailPreset).toBe('full');
   });
 });

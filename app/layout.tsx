@@ -1,11 +1,23 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import ThemeApplier from "./components/ThemeApplier";
+import ServiceWorkerRegistration from "./components/ServiceWorkerRegistration";
 import "./globals.css";
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
+    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+  ],
+};
 
 export const metadata: Metadata = {
   title: "Метод эффективных повторений",
   description:
     "PWA-дневник тренировок по методу эффективных повторений («пятёрки»): таймер start-to-start, конструктор программ, матрица прогресса.",
+  icons: {
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 const NAV_ITEMS = [
@@ -23,6 +35,8 @@ export default function RootLayout({
   return (
     <html lang="ru">
       <body className="min-h-screen bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-50">
+        <ThemeApplier />
+        <ServiceWorkerRegistration />
         <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-4 pb-24 sm:px-6 sm:pb-10">
           <header className="flex items-center justify-between gap-4 py-5">
             <Link href="/training" className="text-base font-semibold tracking-tight sm:text-lg">
