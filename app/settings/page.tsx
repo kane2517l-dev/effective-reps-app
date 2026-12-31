@@ -1,17 +1,12 @@
-import Stub from "../components/Stub";
+import type { Metadata } from "next";
+import SettingsScreen from "./SettingsScreen";
+
+export const metadata: Metadata = {
+  title: "Настройки — Метод эффективных повторений",
+  description:
+    "Настройки по умолчанию: пятёрки для ног, профиль кривой, звук и голос таймера, лимит времени, тема оформления и детализация мышц.",
+};
 
 export default function SettingsPage() {
-  return (
-    <Stub
-      title="Настройки"
-      description="Профиль и настройки: пресеты детализации мышц, режим звука/голоса, тема оформления и флаг allowFivesForLegs."
-      planned={[
-        "Флаг allowFivesForLegs (по умолчанию false для мужских пресетов, с мягкой подсказкой)",
-        "Пресеты детализации мышц",
-        "Режим звука/голосовых подсказок таймера",
-        "Тёмная/светлая тема",
-        "Хранение данных локально (без авторизации и серверной БД)",
-      ]}
-    />
-  );
+  return <SettingsScreen />;
 }

@@ -47,11 +47,19 @@ export interface WorkoutHistoryRecord {
   suggestion: ProgressionSuggestion | null;
 }
 
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+/** Пресет детализации мышц: все группы или только основные (фактор 1.0). */
+export type MuscleDetailPreset = 'full' | 'main';
+
 export interface TrainingSettings {
   allowFivesForLegs: boolean;
   soundEnabled: boolean;
   speechEnabled: boolean;
   curve: SeriesCurve;
+  timeCapMinutes: number;
+  theme: ThemePreference;
+  muscleDetailPreset: MuscleDetailPreset;
 }
 
 export const DEFAULT_TRAINING_SETTINGS: TrainingSettings = {
@@ -59,6 +67,9 @@ export const DEFAULT_TRAINING_SETTINGS: TrainingSettings = {
   soundEnabled: true,
   speechEnabled: false,
   curve: 'linear',
+  timeCapMinutes: 20,
+  theme: 'system',
+  muscleDetailPreset: 'full',
 };
 
 export function getDefaultStorage(): KeyValueStorage | null {
@@ -101,6 +112,13 @@ export function loadHistory(storage: KeyValueStorage): WorkoutHistoryRecord[] {
   }
 }
 
+export function saveHistory(
+  storage: KeyValueStorage,
+  records: WorkoutHistoryRecord[],
+): void {
+  storage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(records));
+}
+
 /** Добавляет запись в начало истории и возвращает обновлённую историю. */
 export function appendHistory(
   storage: KeyValueStorage,
@@ -137,6 +155,17 @@ export function parseSettings(raw: string | null): TrainingSettings {
           ? parsed.speechEnabled
           : DEFAULT_TRAINING_SETTINGS.speechEnabled,
       curve: parsed.curve === 'hyperbolic' ? 'hyperbolic' : 'linear',
+      timeCapMinutes:
+        typeof parsed.timeCapMinutes === 'number' &&
+        Number.isFinite(parsed.timeCapMinutes)
+          ? Math.min(240, Math.max(1, Math.round(parsed.timeCapMinutes)))
+          : DEFAULT_TRAINING_SETTINGS.timeCapMinutes,
+      theme:
+        parsed.theme === 'light' || parsed.theme === 'dark'
+          ? parsed.theme
+          : 'system',
+      muscleDetailPreset:
+        parsed.muscleDetailPreset === 'main' ? 'main' : 'full',
     };
   } catch {
     return { ...DEFAULT_TRAINING_SETTINGS };
