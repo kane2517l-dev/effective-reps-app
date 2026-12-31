@@ -14,7 +14,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Метод эффективных повторений",
   description:
-    "PWA-дневник тренировок по методу эффективных повторений («пятёрки»): таймер start-to-start, конструктор программ, матрица прогресса.",
+    "PWA-дневник тренировок по методу эффективных повторений («пятёрки»): таймер от старта до старта, конструктор программ, матрица прогресса.",
   icons: {
     apple: "/icons/apple-touch-icon.png",
   },
@@ -25,6 +25,7 @@ const NAV_ITEMS = [
   { href: "/builder", label: "Конструктор", short: "Конструктор" },
   { href: "/matrix", label: "Матрица прогресса", short: "Матрица" },
   { href: "/settings", label: "Настройки", short: "Настройки" },
+  { href: "/help", label: "Справка", short: "Справка" },
 ] as const;
 
 export default function RootLayout({
@@ -50,7 +51,7 @@ export default function RootLayout({
           {/* Десктопная навигация */}
           <nav
             aria-label="Основная навигация"
-            className="mt-10 hidden items-center gap-2 border-t border-zinc-200 pt-5 dark:border-zinc-800 sm:flex"
+            className="mt-10 hidden flex-wrap items-center gap-2 border-t border-zinc-200 pt-5 dark:border-zinc-800 sm:flex"
           >
             {NAV_ITEMS.map((item) => (
               <Link
@@ -69,7 +70,7 @@ export default function RootLayout({
           aria-label="Основная навигация"
           className="fixed inset-x-0 bottom-0 z-10 border-t border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95 sm:hidden"
         >
-          <div className="grid grid-cols-4">
+          <div className="grid grid-cols-5">
             {NAV_ITEMS.map((item) => (
               <Link
                 key={item.href}

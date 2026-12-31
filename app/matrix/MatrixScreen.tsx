@@ -209,8 +209,8 @@ export default function MatrixScreen() {
             {(
               [
                 ["all", "Все профили"],
-                ["linear", "linear"],
-                ["hyperbolic", "hyperbolic"],
+                ["linear", "Линейная"],
+                ["hyperbolic", "Гиперболическая"],
               ] as [CurveFilter, string][]
             ).map(([value, label]) => (
               <button
@@ -306,7 +306,7 @@ export default function MatrixScreen() {
                   <h3 className="font-semibold">
                     {item.exerciseName}{" "}
                     <span className="ml-1 rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                      {item.curve}
+                      {item.curve === "linear" ? "Линейная" : "Гиперболическая"}
                     </span>
                   </h3>
                   {!item.comparable ? (

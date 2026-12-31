@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Метод эффективных повторений",
     short_name: "eReps",
     description:
-      "PWA-дневник тренировок по методу эффективных повторений («пятёрки»): таймер start-to-start, конструктор программ, матрица прогресса.",
+      "PWA-дневник тренировок по методу эффективных повторений («пятёрки»): таймер от старта до старта, конструктор программ, матрица прогресса.",
     start_url: "/training",
     scope: "/",
     display: "standalone",

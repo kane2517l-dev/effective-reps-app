@@ -284,7 +284,7 @@ export function collectWarnings(
   if (series.cadenceSec < minCadenceSec) {
     warnings.push({
       code: 'CADENCE_BELOW_MIN',
-      message: `Интервал ${series.cadenceSec} сек меньше минимального коридора ${minCadenceSec} сек (start-to-start).`,
+      message: `Интервал ${series.cadenceSec} сек меньше минимального коридора ${minCadenceSec} сек (от старта подхода до старта следующего).`,
       severity: 'warning',
     });
   }
@@ -301,7 +301,7 @@ export function collectWarnings(
     warnings.push({
       code: 'FIVES_FOR_LEGS_DISABLED',
       message:
-        'Ноги в режиме «пятёрок» при allowFivesForLegs: false: рассмотрите альтернативу (другой элемент или больше повторений) либо включите флаг в настройках.',
+        'Ноги в режиме «пятёрок», а настройка «Разрешить „пятёрки“ для ног» выключена: рассмотрите альтернативу (другой элемент или больше повторений) либо включите её в настройках.',
       severity: 'warning',
     });
   }

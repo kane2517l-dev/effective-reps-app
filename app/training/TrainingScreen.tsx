@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import {
   BASE_EFFECTIVE_REPS_CAP,
   DEFAULT_CADENCE_SEC,
@@ -488,25 +489,38 @@ export default function TrainingScreen({
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Тренировка</h1>
         <p className="max-w-2xl text-sm leading-6 text-zinc-600 dark:text-zinc-400 sm:text-base">
-          Интервал считается start-to-start: от старта подхода к старту следующего. После
-          засчитывания подхода таймер отсчитывает интервал до следующего старта.
+          После каждого подхода таймер сразу начинает отсчёт до следующего. Отсчёт идёт
+          от старта до старта — так ритм тренировки не сбивается.{" "}
+          <Link
+            href="/help#timer"
+            className="font-medium text-emerald-700 underline dark:text-emerald-400"
+          >
+            Как это работает?
+          </Link>
         </p>
       </div>
 
       {/* Таймер */}
-      <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="rounded-3xl bg-zinc-950 p-6 text-white shadow-lg sm:p-8 dark:bg-zinc-900">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+            <p className="text-xs font-medium tracking-widest text-zinc-400 uppercase">
               До старта следующего подхода
+              <Link
+                href="/help#timer"
+                aria-label="Что значит «от старта до старта»? Открыть справку"
+                className="ml-2 inline-flex h-5 w-5 translate-y-[-1px] items-center justify-center rounded-full bg-zinc-800 align-middle text-[11px] font-semibold text-zinc-300 normal-case transition hover:bg-zinc-700 hover:text-white"
+              >
+                ?
+              </Link>
             </p>
             <p
-              className="font-mono text-5xl font-semibold tabular-nums sm:text-6xl"
+              className="font-mono text-6xl font-semibold tabular-nums sm:text-7xl"
               aria-live="off"
             >
               {formatClock(remainingSec)}
             </p>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="mt-2 text-sm text-zinc-400">
               {timerFinished
                 ? "Пора начинать подход"
                 : timerRunning
@@ -526,7 +540,7 @@ export default function TrainingScreen({
                   startInterval(Date.now());
                 }
               }}
-              className="min-h-11 rounded-xl bg-zinc-900 px-4 text-sm font-medium text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+              className="min-h-11 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-500"
             >
               {timerRunning ? "Сброс таймера" : "Старт интервала"}
             </button>
@@ -565,7 +579,7 @@ export default function TrainingScreen({
           </div>
         </div>
 
-        <div className="mt-4 h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+        <div className="mt-6 h-2 overflow-hidden rounded-full bg-zinc-800">
           <div
             className="h-full rounded-full bg-emerald-500 transition-[width] duration-200"
             style={{ width: `${progressPercent}%` }}
@@ -573,11 +587,11 @@ export default function TrainingScreen({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="text-sm text-zinc-600 dark:text-zinc-300">Интервал:</span>
+          <span className="text-sm text-zinc-300">Интервал:</span>
           <button
             type="button"
             onClick={() => adjustCadence(cadenceSec - 15)}
-            className="min-h-11 rounded-xl bg-zinc-200 px-4 text-sm font-medium hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+            className="min-h-11 rounded-xl bg-zinc-800 px-4 text-sm font-medium text-white transition hover:bg-zinc-700"
           >
             −15 сек
           </button>
@@ -593,17 +607,23 @@ export default function TrainingScreen({
               if (!Number.isNaN(value)) adjustCadence(value);
             }}
             aria-label="Интервал в секундах"
-            className="min-h-11 w-24 rounded-xl border border-zinc-300 bg-white px-3 text-center text-base font-medium tabular-nums dark:border-zinc-700 dark:bg-zinc-950"
+            className="min-h-11 w-24 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-center text-base font-medium text-white tabular-nums"
           />
-          <span className="text-sm text-zinc-500">сек</span>
+          <span className="text-sm text-zinc-400">сек</span>
           <button
             type="button"
             onClick={() => adjustCadence(cadenceSec + 15)}
-            className="min-h-11 rounded-xl bg-zinc-200 px-4 text-sm font-medium hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+            className="min-h-11 rounded-xl bg-zinc-800 px-4 text-sm font-medium text-white transition hover:bg-zinc-700"
           >
             +15 сек
           </button>
         </div>
+        <p className="mt-3 text-center text-sm leading-6 text-zinc-400">
+          Отсчёт идёт от старта до старта: подход начинается по сигналу таймера.{" "}
+          <Link href="/help#timer" className="font-medium text-emerald-400 underline">
+            Подробнее в Справке
+          </Link>
+        </p>
       </div>
 
       {/* Предупреждения (неблокирующие): видны сразу при настройке серии */}
@@ -653,8 +673,11 @@ export default function TrainingScreen({
           </p>
         ) : null}
 
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-          <label className="flex cursor-pointer items-center gap-2 text-zinc-700 dark:text-zinc-200">
+        <details className="mt-4 text-sm">
+          <summary className="cursor-pointer font-medium text-zinc-500 dark:text-zinc-400">
+            Ещё настройки подхода
+          </summary>
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-zinc-700 dark:text-zinc-200">
             <input
               id="allow-fives-for-legs"
               type="checkbox"
@@ -664,9 +687,16 @@ export default function TrainingScreen({
               }
               className="h-5 w-5 accent-emerald-600"
             />
-            Разрешаю «пятёрки» для ног (allowFivesForLegs)
+            Разрешить «пятёрки» для ног
           </label>
-        </div>
+          <p className="mt-1 pl-7 leading-6 text-zinc-500 dark:text-zinc-400">
+            По умолчанию выключено: для ног «пятёрки» обычно не подходят, и приложение
+            мягко напомнит об альтернативе.{" "}
+            <Link href="/help#glossary" className="font-medium underline">
+              Подробнее
+            </Link>
+          </p>
+        </details>
 
         <div className="mt-5">
           <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">
@@ -712,6 +742,15 @@ export default function TrainingScreen({
           </button>
         </div>
 
+        <p className="mt-3 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
+          Как это работает? «+{targetReps}» — подход сделан полностью. Когда сил на все
+          повторения не хватило, выберите «Хвост»: укажите, сколько удалось сделать, —
+          серия завершится.{" "}
+          <Link href="/help#essence" className="font-medium underline">
+            Подробнее о методе
+          </Link>
+        </p>
+
         {showTailPicker && !finished ? (
           <div className="mt-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950">
             <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
@@ -738,7 +777,7 @@ export default function TrainingScreen({
             onClick={toggleCheatingForLastSet}
             disabled={!lastSet}
             aria-pressed={lastSet?.cheating ?? false}
-            className={`min-h-14 rounded-2xl px-5 text-base font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`min-h-12 rounded-2xl px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
               lastSet?.cheating
                 ? "bg-red-600 text-white hover:bg-red-500"
                 : "bg-zinc-200 text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
@@ -750,7 +789,7 @@ export default function TrainingScreen({
             type="button"
             onClick={undoLastSet}
             disabled={sets.length === 0}
-            className="min-h-14 rounded-2xl bg-zinc-200 px-5 text-base font-semibold text-zinc-800 transition hover:bg-zinc-300 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+            className="min-h-12 rounded-2xl bg-zinc-200 px-4 text-sm font-semibold text-zinc-800 transition hover:bg-zinc-300 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
           >
             Откат (убрать последний подход)
           </button>
@@ -795,7 +834,7 @@ export default function TrainingScreen({
                       : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-200"
                   }`}
                 >
-                  {profile === "linear" ? "linear (линейная)" : "hyperbolic"}
+                  {profile === "linear" ? "Линейная" : "Гиперболическая"}
                 </button>
               ))}
             </div>
@@ -806,7 +845,7 @@ export default function TrainingScreen({
                   {result.baseEReps}
                 </p>
                 <p>
-                  <span className="font-medium">seriesEReps ({curve}):</span>{" "}
+                  <span className="font-medium">Эффективных повторений за серию:</span>{" "}
                   {result.seriesEReps}
                 </p>
                 <div>
@@ -838,7 +877,7 @@ export default function TrainingScreen({
         <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/50">
           <h2 className="text-lg font-semibold">Серия завершена: {formatSetSeries(draftSeries)}</h2>
           <p className="mt-1 text-sm text-zinc-700 dark:text-zinc-200">
-            {exercise.name} · seriesEReps ({curve}): {result.seriesEReps}
+            {exercise.name} · эффективных повторений за серию: {result.seriesEReps}
           </p>
 
           {result.warnings.length > 0 ? (
