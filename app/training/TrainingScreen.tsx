@@ -15,11 +15,13 @@ import {
 } from "@/lib/ereps";
 import { EXERCISE_PRESETS } from "@/lib/presets";
 import {
+  CUSTOM_EXERCISES_STORAGE_KEY,
   HISTORY_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
   appendHistory,
   clearHistory,
   getDefaultStorage,
+  parseCustomExercises,
   parseHistory,
   parseSettings,
   saveSettings,
@@ -108,9 +110,48 @@ function getServerRaw(): string | null {
   return null;
 }
 
-export default function TrainingScreen() {
-  const [exerciseId, setExerciseId] = useState(EXERCISE_PRESETS[1].id);
-  const [cadenceSec, setCadenceSec] = useState(DEFAULT_CADENCE_SEC);
+function getCustomExercisesRaw(): string | null {
+  try {
+    return window.localStorage.getItem(CUSTOM_EXERCISES_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Целое число из query-параметра с границами, иначе fallback. */
+function parseBoundedIntParam(
+  value: string | undefined,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (value === undefined) return fallback;
+  const parsed = Number.parseInt(value, 10);
+  if (Number.isNaN(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+export interface TrainingScreenProps {
+  initialExerciseId?: string;
+  initialCadenceSec?: string;
+  initialTargetReps?: string;
+  initialTimeCapMinutes?: string;
+}
+
+export default function TrainingScreen({
+  initialExerciseId,
+  initialCadenceSec,
+  initialTargetReps,
+  initialTimeCapMinutes,
+}: TrainingScreenProps = {}) {
+  const [exerciseSelection, setExerciseSelection] = useState<string | null>(null);
+  const [cadenceSec, setCadenceSec] = useState(() =>
+    parseBoundedIntParam(initialCadenceSec, 5, 600, DEFAULT_CADENCE_SEC),
+  );
+  const targetReps = parseBoundedIntParam(initialTargetReps, 1, 50, TARGET_REPS);
+  const [timeCapMinutes] = useState(() =>
+    parseBoundedIntParam(initialTimeCapMinutes, 1, 240, TIME_CAP_MINUTES),
+  );
   const [sets, setSets] = useState<RecordedSet[]>([]);
   const [showTailPicker, setShowTailPicker] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -127,6 +168,19 @@ export default function TrainingScreen() {
   const settings = useMemo(() => parseSettings(settingsRaw), [settingsRaw]);
   const { allowFivesForLegs, soundEnabled, speechEnabled, curve } = settings;
   const history = useMemo(() => parseHistory(historyRaw), [historyRaw]);
+  const customExercisesRaw = useSyncExternalStore(
+    subscribeToStorage,
+    getCustomExercisesRaw,
+    getServerRaw,
+  );
+  const customExercises = useMemo(
+    () => parseCustomExercises(customExercisesRaw),
+    [customExercisesRaw],
+  );
+  const allExercises = useMemo(
+    () => [...EXERCISE_PRESETS, ...customExercises],
+    [customExercises],
+  );
   const [savedRecord, setSavedRecord] = useState<WorkoutHistoryRecord | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -134,14 +188,23 @@ export default function TrainingScreen() {
   const announcedSecondRef = useRef<number | null>(null);
   const startAnnouncedRef = useRef(false);
 
-  const exercise = EXERCISE_PRESETS.find((item) => item.id === exerciseId) ?? EXERCISE_PRESETS[0];
+  const exerciseId =
+    exerciseSelection !== null &&
+    allExercises.some((item) => item.id === exerciseSelection)
+      ? exerciseSelection
+      : initialExerciseId !== undefined &&
+          allExercises.some((item) => item.id === initialExerciseId)
+        ? initialExerciseId
+        : EXERCISE_PRESETS[1].id;
+  const exercise =
+    allExercises.find((item) => item.id === exerciseId) ?? EXERCISE_PRESETS[0];
   const fullSets = sets.filter((set) => set.kind === "full").length;
   const tailReps = sets.find((set) => set.kind === "tail")?.reps ?? 0;
   const lastSet = sets[sets.length - 1];
 
   const draftSeries: SetSeries = {
     completedSets: fullSets,
-    targetReps: TARGET_REPS,
+    targetReps,
     tailReps,
     cadenceSec,
   };
@@ -156,7 +219,7 @@ export default function TrainingScreen() {
           })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- draftSeries собирается из примитивов ниже
-    [fullSets, tailReps, cadenceSec, curve, exercise, allowFivesForLegs],
+    [fullSets, tailReps, targetReps, cadenceSec, curve, exercise, allowFivesForLegs],
   );
 
   const previewWarnings = useMemo(
@@ -164,7 +227,7 @@ export default function TrainingScreen() {
       result?.warnings ??
       collectWarnings(draftSeries, exercise, { allowFivesForLegs }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- draftSeries собирается из примитивов ниже
-    [result, exercise, allowFivesForLegs, fullSets, tailReps, cadenceSec],
+    [result, exercise, allowFivesForLegs, fullSets, tailReps, targetReps, cadenceSec],
   );
 
   const suggestion =
@@ -172,7 +235,7 @@ export default function TrainingScreen() {
       ? suggestNextStep({
           series: draftSeries,
           elapsedMinutes: finishedElapsedMinutes,
-          timeCapMinutes: TIME_CAP_MINUTES,
+          timeCapMinutes,
           exercise,
         })
       : null;
@@ -304,7 +367,7 @@ export default function TrainingScreen() {
     setSaveError(null);
     setSets((prev) => [
       ...prev,
-      { reps: TARGET_REPS, kind: "full", cheating: false, at: new Date(at).toISOString() },
+      { reps: targetReps, kind: "full", cheating: false, at: new Date(at).toISOString() },
     ]);
     setFinished(false);
     setFinishedElapsedMinutes(0);
@@ -445,8 +508,8 @@ export default function TrainingScreen() {
               {timerFinished
                 ? "Пора начинать подход"
                 : timerRunning
-                  ? `Интервал ${cadenceSec} сек · идёт отсчёт`
-                  : `Интервал ${cadenceSec} сек · таймер остановлен`}
+                  ? `Интервал ${cadenceSec} сек · лимит ${timeCapMinutes} мин · идёт отсчёт`
+                  : `Интервал ${cadenceSec} сек · лимит ${timeCapMinutes} мин · таймер остановлен`}
             </p>
           </div>
           <div className="flex flex-col gap-2">
@@ -567,15 +630,21 @@ export default function TrainingScreen() {
           id="exercise-select"
           value={exerciseId}
           disabled={sets.length > 0}
-          onChange={(event) => setExerciseId(event.target.value)}
+          onChange={(event) => setExerciseSelection(event.target.value)}
           className="mt-2 min-h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 text-base font-medium disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950"
         >
-          {EXERCISE_PRESETS.map((item) => (
+          {allExercises.map((item) => (
             <option key={item.id} value={item.id}>
               {item.name}
             </option>
           ))}
         </select>
+        {initialExerciseId ? (
+          <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+            Параметры из конструктора: интервал {cadenceSec} сек · цель {targetReps}{" "}
+            повторений · лимит времени {timeCapMinutes} мин.
+          </p>
+        ) : null}
         {sets.length > 0 ? (
           <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
             Упражнение зафиксировано до завершения серии (откатите или сохраните серию).
@@ -616,7 +685,7 @@ export default function TrainingScreen() {
             </div>
           ) : (
             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              Серия ещё не начата — нажмите «+5 (Выполнено)» после подхода.
+              Серия ещё не начата — нажмите «+{targetReps} (Выполнено)» после подхода.
             </p>
           )}
         </div>
@@ -628,12 +697,12 @@ export default function TrainingScreen() {
             disabled={finished}
             className="min-h-16 rounded-2xl bg-emerald-600 px-5 text-lg font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            +5 (Выполнено)
+            +{targetReps} (Выполнено)
           </button>
           <button
             type="button"
             onClick={() => setShowTailPicker((prev) => !prev)}
-            disabled={finished || fullSets < 1}
+            disabled={finished || fullSets < 1 || targetReps < 2}
             aria-expanded={showTailPicker}
             className="min-h-16 rounded-2xl bg-amber-500 px-5 text-lg font-semibold text-white transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -647,7 +716,7 @@ export default function TrainingScreen() {
               Сколько повторений в хвосте? Серия завершится.
             </p>
             <div className="mt-3 grid grid-cols-4 gap-2">
-              {[1, 2, 3, 4].map((reps) => (
+              {Array.from({ length: targetReps - 1 }, (_, i) => i + 1).map((reps) => (
                 <button
                   key={reps}
                   type="button"

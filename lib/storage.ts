@@ -1,13 +1,17 @@
 import type {
+  Exercise,
   MuscleFactors,
   ProgressionSuggestion,
   SeriesCurve,
   SetSeries,
   Warning,
+  WorkoutProgram,
 } from './ereps';
 
 export const HISTORY_STORAGE_KEY = 'ereps:workout-history:v1';
 export const SETTINGS_STORAGE_KEY = 'ereps:settings:v1';
+export const PROGRAMS_STORAGE_KEY = 'ereps:programs:v1';
+export const CUSTOM_EXERCISES_STORAGE_KEY = 'ereps:custom-exercises:v1';
 
 /** Минимальный интерфейс хранилища (совместим с localStorage). */
 export interface KeyValueStorage {
@@ -149,4 +153,72 @@ export function loadSettings(storage: KeyValueStorage): TrainingSettings {
 
 export function saveSettings(storage: KeyValueStorage, settings: TrainingSettings): void {
   storage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+}
+
+function isProgram(value: unknown): value is WorkoutProgram {
+  if (typeof value !== 'object' || value === null) return false;
+  const program = value as Partial<WorkoutProgram>;
+  return (
+    typeof program.id === 'string' &&
+    typeof program.name === 'string' &&
+    Array.isArray(program.blocks)
+  );
+}
+
+export function parsePrograms(raw: string | null): WorkoutProgram[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isProgram);
+  } catch {
+    return [];
+  }
+}
+
+export function loadPrograms(storage: KeyValueStorage): WorkoutProgram[] {
+  try {
+    return parsePrograms(storage.getItem(PROGRAMS_STORAGE_KEY));
+  } catch {
+    return [];
+  }
+}
+
+export function savePrograms(storage: KeyValueStorage, programs: WorkoutProgram[]): void {
+  storage.setItem(PROGRAMS_STORAGE_KEY, JSON.stringify(programs));
+}
+
+function isExercise(value: unknown): value is Exercise {
+  if (typeof value !== 'object' || value === null) return false;
+  const exercise = value as Partial<Exercise>;
+  return (
+    typeof exercise.id === 'string' &&
+    typeof exercise.name === 'string' &&
+    typeof exercise.type === 'string' &&
+    typeof exercise.muscleFactors === 'object' &&
+    exercise.muscleFactors !== null
+  );
+}
+
+export function parseCustomExercises(raw: string | null): Exercise[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isExercise);
+  } catch {
+    return [];
+  }
+}
+
+export function loadCustomExercises(storage: KeyValueStorage): Exercise[] {
+  try {
+    return parseCustomExercises(storage.getItem(CUSTOM_EXERCISES_STORAGE_KEY));
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomExercises(storage: KeyValueStorage, exercises: Exercise[]): void {
+  storage.setItem(CUSTOM_EXERCISES_STORAGE_KEY, JSON.stringify(exercises));
 }

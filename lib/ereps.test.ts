@@ -276,3 +276,25 @@ describe('лестница прогрессии suggestNextStep', () => {
     expect(suggestion.action).toBe('reduce-cadence');
   });
 });
+
+describe('флаг isLegs у упражнения', () => {
+  const customLegs: Exercise = {
+    id: 'custom-legs',
+    name: 'Кастомное ножное',
+    type: 'bodyweight',
+    muscleFactors: { core: 0.5 },
+    isLegs: true,
+  };
+
+  it('предупреждает о «пятёрках» даже без ножных коэффициентов', () => {
+    const warnings = collectWarnings(series120, customLegs, { allowFivesForLegs: false });
+    expect(warnings.map((w) => w.code)).toContain('FIVES_FOR_LEGS_DISABLED');
+  });
+
+  it('не предупреждает при isLegs: false и разрешённых пятёрках', () => {
+    expect(
+      collectWarnings(series120, { ...customLegs, isLegs: false }, { allowFivesForLegs: false }),
+    ).toEqual([]);
+    expect(collectWarnings(series120, customLegs, { allowFivesForLegs: true })).toEqual([]);
+  });
+});

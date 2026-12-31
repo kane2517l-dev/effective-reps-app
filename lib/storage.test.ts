@@ -2,14 +2,21 @@ import { describe, expect, it } from 'vitest';
 import {
   appendHistory,
   clearHistory,
+  loadCustomExercises,
   loadHistory,
+  loadPrograms,
   loadSettings,
+  parseCustomExercises,
   parseHistory,
+  parsePrograms,
   parseSettings,
+  saveCustomExercises,
+  savePrograms,
   saveSettings,
   type KeyValueStorage,
   type WorkoutHistoryRecord,
 } from './storage';
+import type { Exercise, WorkoutProgram } from './ereps';
 
 function fakeStorage(initial: Record<string, string> = {}): KeyValueStorage & {
   data: Map<string, string>;
@@ -90,5 +97,59 @@ describe('настройки тренировки', () => {
       speechEnabled: true,
       curve: 'hyperbolic',
     });
+  });
+});
+
+describe('программы конструктора', () => {
+  const program: WorkoutProgram = {
+    id: 'p1',
+    name: 'Моя программа',
+    template: 'bodyweight',
+    blocks: [
+      {
+        id: 'b1',
+        exercise: {
+          id: 'push-ups',
+          name: 'Отжимания от пола',
+          type: 'bodyweight',
+          muscleFactors: { chest: 1 },
+        },
+        series: { completedSets: 5, targetReps: 5, tailReps: 0, cadenceSec: 120 },
+        timeCapMinutes: 20,
+      },
+    ],
+  };
+
+  it('сохраняет и загружает программы', () => {
+    const storage = fakeStorage();
+    savePrograms(storage, [program]);
+    expect(loadPrograms(storage)).toEqual([program]);
+  });
+
+  it('битый JSON и невалидные записи дают пустой список', () => {
+    expect(parsePrograms('{broken')).toEqual([]);
+    expect(parsePrograms('{"x":1}')).toEqual([]);
+    expect(parsePrograms(JSON.stringify([{ id: 1 }, null, program])).map((p) => p.id)).toEqual(['p1']);
+  });
+});
+
+describe('кастомные упражнения', () => {
+  const exercise: Exercise = {
+    id: 'c1',
+    name: 'Моё упражнение',
+    type: 'element',
+    muscleFactors: { quads: 1 },
+    isLegs: true,
+  };
+
+  it('сохраняет и загружает кастомные упражнения', () => {
+    const storage = fakeStorage();
+    saveCustomExercises(storage, [exercise]);
+    expect(loadCustomExercises(storage)).toEqual([exercise]);
+  });
+
+  it('отфильтровывает невалидные записи', () => {
+    expect(parseCustomExercises(JSON.stringify([{ id: 'x' }, exercise])).map((e) => e.id)).toEqual(['c1']);
+    expect(parseCustomExercises('broken')).toEqual([]);
   });
 });

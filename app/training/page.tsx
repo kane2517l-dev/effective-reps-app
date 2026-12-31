@@ -7,6 +7,27 @@ export const metadata: Metadata = {
     "Таймер start-to-start, карточка текущего подхода, разбор расчёта eReps и сохранение серии в localStorage.",
 };
 
-export default function TrainingPage() {
-  return <TrainingScreen />;
+function firstValue(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export default async function TrainingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    exerciseId?: string | string[];
+    cadenceSec?: string | string[];
+    targetReps?: string | string[];
+    timeCapMinutes?: string | string[];
+  }>;
+}) {
+  const params = await searchParams;
+  return (
+    <TrainingScreen
+      initialExerciseId={firstValue(params.exerciseId)}
+      initialCadenceSec={firstValue(params.cadenceSec)}
+      initialTargetReps={firstValue(params.targetReps)}
+      initialTimeCapMinutes={firstValue(params.timeCapMinutes)}
+    />
+  );
 }
