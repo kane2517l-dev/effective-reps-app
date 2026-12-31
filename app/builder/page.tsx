@@ -1,16 +1,12 @@
-import Stub from "../components/Stub";
+import type { Metadata } from "next";
+import BuilderScreen from "./BuilderScreen";
+
+export const metadata: Metadata = {
+  title: "Конструктор — Метод эффективных повторений",
+  description:
+    "Визуальный конструктор программ тренировок: шаблоны, свои упражнения, строка-DSL 7x5+3@120 и запуск в тренировке.",
+};
 
 export default function BuilderPage() {
-  return (
-    <Stub
-      title="Конструктор"
-      description="Визуальная сборка программы тренировок блоками плюс опциональная текстовая строка-DSL вида 7x5+3@120."
-      planned={[
-        "Визуальный конструктор блоков (упражнение + серия SetSeries)",
-        "Текстовое поле DSL с парсером lib/ereps.ts (parseSetSeries / formatSetSeries)",
-        "Шаблоны: свой вес, зал, числовой метод",
-        "Неблокирующие предупреждения о cadenceSec < 20 и «пятёрках» для ног",
-      ]}
-    />
-  );
+  return <BuilderScreen />;
 }

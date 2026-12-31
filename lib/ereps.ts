@@ -48,6 +48,8 @@ export interface Exercise {
   name: string;
   type: ExerciseType;
   muscleFactors: MuscleFactors;
+  /** Явный флаг «ноги» (для кастомных упражнений без ножных коэффициентов). */
+  isLegs?: boolean;
   /** Более сложный вариант/элемент для шага прогрессии. */
   nextVariation?: string;
 }
@@ -71,6 +73,8 @@ export interface WorkoutBlock {
   id: string;
   exercise: Exercise;
   series: SetSeries;
+  /** Лимит времени блока в минутах (лестница прогрессии), по умолчанию 20. */
+  timeCapMinutes?: number;
   notes?: string;
 }
 
@@ -268,7 +272,7 @@ export function muscleEReps(seriesValue: number, factors: MuscleFactors): Muscle
 /** Неблокирующие предупреждения по интервалу и режиму «пятёрок» для ног. */
 export function collectWarnings(
   series: SetSeries,
-  exercise?: Pick<Exercise, 'muscleFactors'>,
+  exercise?: Pick<Exercise, 'muscleFactors' | 'isLegs'>,
   settings: WarningSettings = {},
 ): Warning[] {
   const {
@@ -287,10 +291,11 @@ export function collectWarnings(
 
   const involvesLegs =
     exercise !== undefined &&
-    Object.entries(exercise.muscleFactors).some(
-      ([group, factor]) =>
-        LEG_MUSCLE_GROUPS.includes(group as LegMuscleGroup) && (factor ?? 0) > 0,
-    );
+    (exercise.isLegs === true ||
+      Object.entries(exercise.muscleFactors).some(
+        ([group, factor]) =>
+          LEG_MUSCLE_GROUPS.includes(group as LegMuscleGroup) && (factor ?? 0) > 0,
+      ));
 
   if (involvesLegs && series.targetReps === BASE_EFFECTIVE_REPS_CAP && !allowFivesForLegs) {
     warnings.push({
