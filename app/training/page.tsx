@@ -1,16 +1,12 @@
-import Stub from "../components/Stub";
+import type { Metadata } from "next";
+import TrainingScreen from "./TrainingScreen";
+
+export const metadata: Metadata = {
+  title: "Тренировка — Метод эффективных повторений",
+  description:
+    "Таймер start-to-start, карточка текущего подхода, разбор расчёта eReps и сохранение серии в localStorage.",
+};
 
 export default function TrainingPage() {
-  return (
-    <Stub
-      title="Тренировка"
-      description="Экран текущей тренировки: таймер start-to-start (интервал считается от старта подхода к старту следующего), карточка текущего подхода и разбор расчёта eReps."
-      planned={[
-        "Таймер интервала start-to-start с подтверждением или откатом подхода (без «молчаливого» засчитывания)",
-        "Кнопки «Выполнено / Отказ / Читинг / Откат»",
-        "Свёрнутый блок «Разбор расчёта eReps» на основе lib/ereps.ts",
-        "Голосовые/звуковые подсказки таймера",
-      ]}
-    />
-  );
+  return <TrainingScreen />;
 }
