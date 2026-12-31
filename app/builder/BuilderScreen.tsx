@@ -244,9 +244,16 @@ function BlockEditor({ block, exercises, allowFivesForLegs, onChange, onDelete }
         </div>
       </div>
 
+      <p className="mt-2 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
+        Интервал считается от старта до старта.{" "}
+        <Link href="/help#timer" className="font-medium underline">
+          Как это работает?
+        </Link>
+      </p>
+
       <div className="mt-3">
         <label htmlFor={`dsl-${block.id}`} className={labelClassName}>
-          Строка серии (DSL)
+          Строка серии
         </label>
         <input
           id={`dsl-${block.id}`}
@@ -424,9 +431,16 @@ export default function BuilderScreen() {
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Конструктор</h1>
         <p className="max-w-2xl text-sm leading-6 text-zinc-600 dark:text-zinc-400 sm:text-base">
-          Собирайте программы блоками или строкой-DSL вида 7x5+3@120. Программы и свои
-          упражнения сохраняются локально в localStorage и сразу доступны на экране
-          «Тренировка».
+          Собирайте программы блоками или одной строкой записи вида 7×5+3@120. Программы
+          сохраняются на устройстве и сразу доступны на экране «Тренировка». Как читать
+          такую запись —{" "}
+          <Link
+            href="/help#format"
+            className="font-medium text-emerald-700 underline dark:text-emerald-400"
+          >
+            в Справке
+          </Link>
+          .
         </p>
       </div>
 
@@ -601,7 +615,7 @@ export default function BuilderScreen() {
               onChange={(event) => setAllowFivesForLegs(event.target.checked)}
               className="h-5 w-5 accent-emerald-600"
             />
-            Разрешаю «пятёрки» для ног (allowFivesForLegs)
+            Разрешить «пятёрки» для ног
           </label>
 
           <div className="flex flex-wrap items-center justify-between gap-3">

@@ -104,8 +104,8 @@ export default function SettingsScreen() {
   }
 
   const curveOptions: { value: SeriesCurve; label: string }[] = [
-    { value: "linear", label: "linear (линейная)" },
-    { value: "hyperbolic", label: "hyperbolic" },
+    { value: "linear", label: "Линейная" },
+    { value: "hyperbolic", label: "Гиперболическая" },
   ];
 
   const themeOptions: { value: ThemePreference; label: string }[] = [
@@ -132,8 +132,8 @@ export default function SettingsScreen() {
       <div className="divide-y divide-zinc-200 rounded-2xl border border-zinc-200 bg-white px-5 dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
         <ToggleRow
           id="allow-fives-for-legs"
-          label="Разрешаю «пятёрки» для ног"
-          description="Флаг allowFivesForLegs: когда выключен, тренировки ног в режиме пятёрок показывают мягкое предупреждение."
+          label="Разрешить «пятёрки» для ног"
+          description="Когда выключено, тренировки ног в режиме пятёрок показывают мягкое предупреждение с альтернативой."
           checked={settings.allowFivesForLegs}
           onChange={(value) => updateSettings({ allowFivesForLegs: value })}
         />
@@ -183,8 +183,8 @@ export default function SettingsScreen() {
             Лимит времени тренировки, мин
           </label>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            timeCapMinutes для лестницы прогрессии по умолчанию (если конструктор не
-            передал своё значение).
+            Лимит времени по умолчанию для подсказки на следующую тренировку.
+            Значение из конструктора имеет приоритет.
           </p>
           <input
             id="time-cap"

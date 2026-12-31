@@ -1,10 +1,11 @@
 /* Базовый service worker: офлайн-кэш оболочки приложения (App Router). */
-const CACHE_NAME = "ereps-v1";
+const CACHE_NAME = "ereps-v2";
 const CORE_URLS = [
   "/training",
   "/builder",
   "/matrix",
   "/settings",
+  "/help",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
