@@ -191,11 +191,28 @@ function BlockEditor({ block, exercises, allowFivesForLegs, onChange, onDelete }
             type="number"
             inputMode="numeric"
             min={1}
-            max={50}
+            max={20}
             value={block.series.targetReps}
-            onChange={(event) => handleSeriesNumber("targetReps", event.target.value, 1, 50)}
+            onChange={(event) => handleSeriesNumber("targetReps", event.target.value, 1, 20)}
             className={`mt-1 w-full text-center tabular-nums ${inputClassName}`}
           />
+          <div className="mt-1.5 flex gap-1" role="group" aria-label="Быстрый выбор цели">
+            {[5, 6, 8, 10].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={block.series.targetReps === preset}
+                onClick={() => applySeries({ ...block.series, targetReps: preset })}
+                className={`min-h-8 flex-1 rounded-lg px-1 text-xs font-medium tabular-nums transition ${
+                  block.series.targetReps === preset
+                    ? "bg-emerald-600 text-white"
+                    : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
         </div>
         <div>
           <label htmlFor={`tail-${block.id}`} className={labelClassName}>

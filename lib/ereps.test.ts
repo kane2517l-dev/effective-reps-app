@@ -309,3 +309,63 @@ describe('флаг isLegs у упражнения', () => {
     expect(collectWarnings(series120, customLegs, { allowFivesForLegs: true })).toEqual([]);
   });
 });
+
+describe('целевой размер подхода targetReps >= 6', () => {
+  it('парсер и форматтер корректны для 6×6+2 и 5×8 без коллизий ×', () => {
+    expect(parseSetSeries('6×6+2')).toEqual({
+      completedSets: 6,
+      targetReps: 6,
+      tailReps: 2,
+      cadenceSec: 120,
+    });
+    expect(formatSetSeries(parseSetSeries('6×6+2'))).toBe('6 × 6 + 2 · 120 сек');
+    expect(parseSetSeries('6 × 6 + 2 · 120 сек')).toEqual(parseSetSeries('6×6+2'));
+
+    expect(parseSetSeries('5×8')).toEqual({
+      completedSets: 5,
+      targetReps: 8,
+      tailReps: 0,
+      cadenceSec: 120,
+    });
+    expect(formatSetSeries(parseSetSeries('5×8'))).toBe('5 × 8 · 120 сек');
+    expect(parseSetSeries('5 × 8 · 120 сек')).toEqual(parseSetSeries('5×8'));
+  });
+
+  it('базовый eReps по-прежнему ограничен потолком min(reps, 5)', () => {
+    const series: SetSeries = { completedSets: 3, targetReps: 8, tailReps: 0, cadenceSec: 120 };
+    const result = calculateEReps(series);
+    expect(result.baseEReps).toBe(5);
+    // Линейная кривая: 5 * (1/3 + 2/3 + 1) = 10 — как при цели 5, объём не раздувает очки.
+    expect(result.seriesEReps).toBe(10);
+    expect(seriesEReps({ ...series, targetReps: 5 })).toBe(result.seriesEReps);
+  });
+
+  it('хвост при цели 6 учитывается по фактическим повторениям', () => {
+    const result = calculateEReps({
+      completedSets: 4,
+      targetReps: 6,
+      tailReps: 4,
+      cadenceSec: 120,
+    });
+    // Полные: 5 * (1/5+2/5+3/5+4/5) = 10; хвост: 4 * 1 = 4.
+    expect(result.baseEReps).toBe(4);
+    expect(result.seriesEReps).toBe(14);
+  });
+
+  it('предупреждение о «пятёрках» для ног не срабатывает при цели 6+', () => {
+    const warnings = collectWarnings(
+      { completedSets: 4, targetReps: 6, tailReps: 0, cadenceSec: 120 },
+      squats,
+      { allowFivesForLegs: false },
+    );
+    expect(warnings).toEqual([]);
+  });
+
+  it('лестница прогрессии при цели 6+ сразу предлагает усложнение', () => {
+    const suggestion = suggestNextStep({
+      series: { completedSets: 5, targetReps: 6, tailReps: 0, cadenceSec: 20 },
+      elapsedMinutes: 25,
+    });
+    expect(suggestion.action).toBe('increase-difficulty');
+  });
+});

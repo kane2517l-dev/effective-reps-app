@@ -149,7 +149,9 @@ export default function TrainingScreen({
   const [cadenceSec, setCadenceSec] = useState(() =>
     parseBoundedIntParam(initialCadenceSec, 5, 600, DEFAULT_CADENCE_SEC),
   );
-  const targetReps = parseBoundedIntParam(initialTargetReps, 1, 50, TARGET_REPS);
+  const [targetReps, setTargetReps] = useState(() =>
+    parseBoundedIntParam(initialTargetReps, 1, 20, TARGET_REPS),
+  );
   const [sets, setSets] = useState<RecordedSet[]>([]);
   const [showTailPicker, setShowTailPicker] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -670,6 +672,68 @@ export default function TrainingScreen({
         {sets.length > 0 ? (
           <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
             Упражнение зафиксировано до завершения серии (откатите или сохраните серию).
+          </p>
+        ) : null}
+
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <div>
+            <label
+              htmlFor="target-reps-input"
+              className="block text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400"
+            >
+              Цель подхода, повторений
+            </label>
+            <input
+              id="target-reps-input"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={20}
+              value={targetReps}
+              disabled={sets.length > 0}
+              onChange={(event) => {
+                const value = Number.parseInt(event.target.value, 10);
+                if (!Number.isNaN(value)) {
+                  setTargetReps(Math.min(20, Math.max(1, value)));
+                }
+              }}
+              className="mt-1 min-h-11 w-24 rounded-xl border border-zinc-300 bg-white px-3 text-center text-base font-medium tabular-nums disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950"
+            />
+          </div>
+          <div className="flex gap-1" role="group" aria-label="Быстрый выбор цели подхода">
+            {[5, 6, 8, 10].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={targetReps === preset}
+                disabled={sets.length > 0}
+                onClick={() => setTargetReps(preset)}
+                className={`min-h-11 rounded-xl px-3 text-sm font-medium tabular-nums transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  targetReps === preset
+                    ? "bg-emerald-600 text-white"
+                    : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            По умолчанию 5. Больше — когда «пятёрки» стали слишком лёгкими.
+          </p>
+        </div>
+
+        {targetReps > 5 ? (
+          <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100">
+            Цель больше 5 — это целевой объём и прогрессия: очки тренировки
+            по-прежнему начисляются с потолком 5 повторений за подход (min(reps, 5)).
+            Дальше расти будут вес или сложность упражнения.
+          </p>
+        ) : null}
+
+        {sets.length > 0 ? (
+          <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+            Цель зафиксирована до конца серии: сначала завершите или откатите серию.
           </p>
         ) : null}
 
