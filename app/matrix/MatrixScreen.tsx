@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { SeriesCurve } from "@/lib/ereps";
 import { MUSCLE_GROUP_LABELS_RU, EXERCISE_PRESETS } from "@/lib/presets";
 import {
   buildExerciseProgress,
@@ -34,7 +33,6 @@ import {
   useLocalStorageRawValue,
 } from "@/lib/useLocalStorageRawValue";
 
-type CurveFilter = SeriesCurve | "all";
 
 function downloadFile(filename: string, content: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
@@ -63,25 +61,31 @@ export default function MatrixScreen() {
   const settingsRaw = useLocalStorageRawValue(SETTINGS_STORAGE_KEY);
   const settings = useMemo(() => parseSettings(settingsRaw), [settingsRaw]);
 
-  const [curveFilter, setCurveFilter] = useState<CurveFilter>("all");
+  // Профиль не выбирается здесь: используется значение по умолчанию из настроек
+  // (обычно «Линейная») — без лишних фильтров на экране.
+  const activeCurve = settings.curve;
+  const recordsForProfile = useMemo(
+    () => history.filter((record) => record.curve === activeCurve),
+    [history, activeCurve],
+  );
   const [importResult, setImportResult] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
   const matrix = useMemo(
     () =>
-      buildProgressMatrix(history, {
+      buildProgressMatrix(recordsForProfile, {
         muscleDetailPreset: settings.muscleDetailPreset,
-        curve: curveFilter,
+        curve: activeCurve,
       }),
-    [history, settings.muscleDetailPreset, curveFilter],
+    [recordsForProfile, settings.muscleDetailPreset, activeCurve],
   );
 
   const progress = useMemo(
     () =>
-      buildExerciseProgress(history, {
+      buildExerciseProgress(recordsForProfile, {
         muscleDetailPreset: settings.muscleDetailPreset,
       }),
-    [history, settings.muscleDetailPreset],
+    [recordsForProfile, settings.muscleDetailPreset],
   );
 
   const hasHistory = history.length > 0;
@@ -202,40 +206,24 @@ export default function MatrixScreen() {
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-zinc-600 dark:text-zinc-300">
-              Профиль кривой:
-            </span>
-            {(
-              [
-                ["all", "Все профили"],
-                ["linear", "Линейная"],
-                ["hyperbolic", "Гиперболическая"],
-              ] as [CurveFilter, string][]
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={curveFilter === value}
-                onClick={() => setCurveFilter(value)}
-                className={`min-h-10 rounded-full px-4 text-sm font-medium transition ${
-                  curveFilter === value
-                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                    : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-200"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-            <span className="text-sm text-zinc-500 dark:text-zinc-400">
-              Детализация мышц:{" "}
-              {settings.muscleDetailPreset === "main"
-                ? "только основные (фактор 1.0)"
-                : "все группы"}{" "}
-              (меняется в «Настройках»); записей в истории: {history.length}.
-            </span>
-          </div>
+          <p className="text-sm leading-6 text-zinc-500 dark:text-zinc-400">
+            Показаны записи с профилем «
+            {activeCurve === "linear" ? "Линейная" : "Гиперболическая"}» — по умолчанию
+            используется линейный. Детализация мышц:{" "}
+            {settings.muscleDetailPreset === "main"
+              ? "только основные (фактор 1.0)"
+              : "все группы"}{" "}
+            (меняется в «Настройках»); записей в истории: {history.length}.
+          </p>
 
+          {recordsForProfile.length === 0 ? (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100">
+              Нет сохранённых серий с этим профилем расчёта. Новые тренировки
+              сохраняются с профилем из настроек (по умолчанию — «Линейная»).
+            </div>
+          ) : null}
+
+          {recordsForProfile.length > 0 ? (
           <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
             <table className="w-full border-collapse text-sm">
               <caption className="sr-only">
@@ -285,6 +273,7 @@ export default function MatrixScreen() {
               </tbody>
             </table>
           </div>
+          ) : null}
           <p className="-mt-3 text-sm text-zinc-500 dark:text-zinc-400">
             Значения в ячейках — суммарный eReps по мышцам за неделю. Пустые ячейки («—»)
             означают отсутствие вклада.

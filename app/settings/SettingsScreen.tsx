@@ -153,10 +153,15 @@ export default function SettingsScreen() {
         />
       </div>
 
-      <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="font-semibold">Профиль кривой серии</h2>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-          Используется в разборе eReps на тренировке и учитывается в динамике матрицы.
+      <details className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <summary className="cursor-pointer font-semibold">
+          Экспериментально: модель расчёта очков
+        </summary>
+        <p className="mt-2 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
+          Почти всем подходит «Линейная» — она включена по умолчанию. «Гиперболическая»
+          модель сильнее начисляет очки за ранние подходы; выбирайте её только если
+          специально сравниваете модели. Настройка применяется на экране «Тренировка» и
+          в «Матрице прогресса».
         </p>
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Профиль кривой">
           {curveOptions.map((option) => (
@@ -175,7 +180,7 @@ export default function SettingsScreen() {
             </button>
           ))}
         </div>
-      </div>
+      </details>
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">

@@ -808,7 +808,7 @@ export default function TrainingScreen({
         {/* Разбор расчёта eReps */}
         <details className="mt-5 rounded-2xl border border-zinc-200 dark:border-zinc-800">
           <summary className="cursor-pointer px-4 py-3 text-base font-medium">
-            Разбор расчета eReps
+            Откуда берутся очки тренировки?
           </summary>
           <div className="space-y-3 border-t border-zinc-200 px-4 py-4 text-sm leading-6 dark:border-zinc-800">
             <p>
@@ -816,32 +816,18 @@ export default function TrainingScreen({
               {result ? formatSetSeries(draftSeries) : "— (засчитайте первый подход)"}
             </p>
             <p className="text-zinc-600 dark:text-zinc-300">
-              Уровень 1: базовый вклад подхода — min(reps, 5). Уровень 2: кривая серии по
-              полным подходам и хвосту с учётом интервала. Уровень 3: умножение на
-              коэффициенты мышц упражнения.
+              Очки складываются из полных подходов и хвоста: чем ближе повторения к
+              отказу и чем короче отдых, тем больше очков. Итог распределяется по
+              мышцам — так тренировки удобно сравнивать между собой. Подробнее —{" "}
+              <Link href="/help#glossary" className="font-medium underline">
+                в Справке
+              </Link>
+              .
             </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">Профиль кривой:</span>
-              {(["linear", "hyperbolic"] as const).map((profile) => (
-                <button
-                  key={profile}
-                  type="button"
-                  aria-pressed={curve === profile}
-                  onClick={() => updateSettings({ curve: profile })}
-                  className={`min-h-10 rounded-full px-4 text-sm font-medium transition ${
-                    curve === profile
-                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                      : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-200"
-                  }`}
-                >
-                  {profile === "linear" ? "Линейная" : "Гиперболическая"}
-                </button>
-              ))}
-            </div>
             {result ? (
               <>
                 <p>
-                  <span className="font-medium">Базовый eReps последнего подхода:</span>{" "}
+                  <span className="font-medium">Очки за последний подход (не больше 5):</span>{" "}
                   {result.baseEReps}
                 </p>
                 <p>
