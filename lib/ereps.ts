@@ -83,7 +83,7 @@ export interface WorkoutProgram {
   name: string;
   template?: 'bodyweight' | 'gym' | 'numeric-method';
   blocks: WorkoutBlock[];
-  /** Опциональная текстовая строка-DSL (например, «7x5+3@120»). */
+  /** Опциональная текстовая строка серии (например, «7 × 5 + 3 · 120 сек»). */
   dsl?: string;
 }
 
@@ -159,7 +159,7 @@ export interface ProgressionSuggestion {
 }
 
 const SERIES_PATTERN =
-  /^\s*(\d+)\s*[x×]\s*(\d+)\s*(?:\+\s*(\d+))?\s*(?:@\s*(\d+))?\s*$/i;
+  /^\s*(\d+)\s*[x×]\s*(\d+)\s*(?:\+\s*(\d+))?\s*(?:(?:@|·|•)\s*(\d+)\s*(?:сек\.?|с\.?|sec)?)?\s*$/i;
 
 function assertNonNegativeInt(value: number, name: string): void {
   if (!Number.isInteger(value) || value < 0) {
@@ -187,14 +187,15 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Разбор строки вида `7x5+3@120` (допускаются `×`, пробелы,
- * отсутствующие `+tailReps` и `@cadenceSec`).
+ * Разбор строки серии. Основной отображаемый формат: `7 × 5 + 3 · 120 сек`.
+ * Для обратной совместимости парсер также понимает компактный `7x5+3@120`,
+ * знак `×` или `x`, пробелы и отсутствующие `+tailReps` / интервал.
  */
 export function parseSetSeries(input: string): SetSeries {
   const match = SERIES_PATTERN.exec(input);
   if (!match) {
     throw new Error(
-      `Invalid series format: "${input}". Expected "completedSets x targetReps [+ tailReps] [@ cadenceSec]", e.g. "7x5+3@120".`,
+      `Invalid series format: "${input}". Expected "completedSets × targetReps [+ tailReps] [· cadenceSec сек]", e.g. "7 × 5 + 3 · 120 сек" (also accepted: "7x5+3@120").`,
     );
   }
   const series: SetSeries = {
@@ -207,11 +208,11 @@ export function parseSetSeries(input: string): SetSeries {
   return series;
 }
 
-/** Обратное преобразование в каноническую строку: `7x5+3@120`. */
+/** Человекочитаемая строка серии: `7 × 5 + 3 · 120 сек` (без хвоста `7 × 5 · 120 сек`). */
 export function formatSetSeries(series: SetSeries): string {
   assertValidSeries(series);
-  const tail = series.tailReps > 0 ? `+${series.tailReps}` : '';
-  return `${series.completedSets}x${series.targetReps}${tail}@${series.cadenceSec}`;
+  const tail = series.tailReps > 0 ? ` + ${series.tailReps}` : '';
+  return `${series.completedSets} × ${series.targetReps}${tail} · ${series.cadenceSec} сек`;
 }
 
 /** Уровень 1: базовый eReps одного подхода — min(reps, 5). */

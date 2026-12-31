@@ -102,7 +102,7 @@ function BlockEditor({ block, exercises, allowFivesForLegs, onChange, onDelete }
   function handleDslChange(value: string) {
     setDslText(value);
     if (!value.trim()) {
-      setDslError("Введите строку вида 7x5+3@120");
+      setDslError("Введите строку вида 7 × 5 + 3 · 120 сек");
       return;
     }
     try {
@@ -110,7 +110,7 @@ function BlockEditor({ block, exercises, allowFivesForLegs, onChange, onDelete }
       onChange({ ...block, series: parsed });
       setDslError(null);
     } catch {
-      setDslError("Не удалось разобрать строку. Формат: 7x5+3@120");
+      setDslError("Не удалось разобрать строку. Формат: 7 × 5 + 3 · 120 сек");
     }
   }
 
@@ -132,7 +132,7 @@ function BlockEditor({ block, exercises, allowFivesForLegs, onChange, onDelete }
   }
 
   return (
-    <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950">
+    <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 dark:border-zinc-800 dark:bg-zinc-950">
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1">
           <label htmlFor={`exercise-${block.id}`} className={labelClassName}>
@@ -261,14 +261,14 @@ function BlockEditor({ block, exercises, allowFivesForLegs, onChange, onDelete }
           value={dslText}
           onChange={(event) => handleDslChange(event.target.value)}
           onBlur={() => setDslText(formatSetSeries(block.series))}
-          placeholder="7x5+3@120"
+          placeholder="7 × 5 + 3 · 120 сек"
           className={`mt-1 w-full font-mono tabular-nums ${inputClassName}`}
         />
         {dslError ? (
           <p className="mt-1 text-sm text-red-600 dark:text-red-400">{dslError}</p>
         ) : (
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            При вводе вида 7x5+3@120 блок обновится автоматически.
+            При вводе вида «7 × 5 + 3 · 120 сек» блок обновится автоматически.
           </p>
         )}
       </div>
@@ -431,7 +431,7 @@ export default function BuilderScreen() {
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Конструктор</h1>
         <p className="max-w-2xl text-sm leading-6 text-zinc-600 dark:text-zinc-400 sm:text-base">
-          Собирайте программы блоками или одной строкой записи вида 7×5+3@120. Программы
+          Собирайте программы блоками или одной строкой записи вида 7 × 5 + 3 · 120 сек. Программы
           сохраняются на устройстве и сразу доступны на экране «Тренировка». Как читать
           такую запись —{" "}
           <Link
@@ -451,7 +451,7 @@ export default function BuilderScreen() {
           {PROGRAM_TEMPLATES.map((template) => (
             <article
               key={template.id}
-              className="flex flex-col rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
+              className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
             >
               <h3 className="font-semibold">{template.name}</h3>
               <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
@@ -460,11 +460,11 @@ export default function BuilderScreen() {
                   : "Без шаблона"}{" "}
                 · блоков: {template.blocks.length}
               </p>
-              <ul className="mt-3 flex-1 space-y-1 text-sm text-zinc-700 dark:text-zinc-200">
+              <ul className="mt-3 flex-1 space-y-1.5 pb-4 text-sm text-zinc-700 dark:text-zinc-200">
                 {template.blocks.map((block) => (
                   <li key={block.id}>
                     {block.exercise.name} —{" "}
-                    <span className="font-mono tabular-nums">
+                    <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap tabular-nums dark:bg-zinc-800">
                       {formatSetSeries(block.series)}
                     </span>
                   </li>
@@ -473,7 +473,7 @@ export default function BuilderScreen() {
               <button
                 type="button"
                 onClick={() => applyTemplate(template)}
-                className="mt-4 min-h-12 w-full rounded-xl bg-zinc-900 px-4 text-base font-semibold text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+                className="mt-auto min-h-12 w-full rounded-xl px-4 text-base font-medium border border-zinc-300 bg-white text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
               >
                 Использовать как основу
               </button>
@@ -504,7 +504,7 @@ export default function BuilderScreen() {
             {userPrograms.map((program) => (
               <article
                 key={program.id}
-                className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
+                className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
               >
                 <h3 className="font-semibold">{program.name}</h3>
                 <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
@@ -517,13 +517,13 @@ export default function BuilderScreen() {
                   {program.blocks.map((block) => (
                     <li key={block.id}>
                       {block.exercise.name} —{" "}
-                      <span className="font-mono tabular-nums">
+                      <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap tabular-nums dark:bg-zinc-800">
                         {formatSetSeries(block.series)}
                       </span>
                     </li>
                   ))}
                 </ul>
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-auto flex flex-wrap gap-2 pt-4">
                   <button
                     type="button"
                     onClick={() =>
@@ -532,14 +532,14 @@ export default function BuilderScreen() {
                       )
                     }
                     aria-expanded={selectedProgramId === program.id}
-                    className="min-h-11 rounded-xl bg-zinc-900 px-4 text-sm font-semibold text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+                    className="min-h-11 rounded-xl px-4 text-sm font-medium border border-zinc-300 bg-white text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
                   >
                     Редактировать
                   </button>
                   {firstBlock(program) ? (
                     <Link
                       href={trainingUrl(firstBlock(program))}
-                      className="inline-flex min-h-11 items-center rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-500"
+                      className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900"
                     >
                       Запустить в тренировке
                     </Link>
@@ -623,7 +623,7 @@ export default function BuilderScreen() {
             <button
               type="button"
               onClick={() => addBlock(selectedProgram)}
-              className="min-h-12 rounded-xl bg-zinc-900 px-5 text-base font-semibold text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+              className="min-h-12 rounded-xl px-5 text-base font-medium border border-zinc-300 bg-white text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
             >
               Добавить блок
             </button>

@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Справка — Метод эффективных повторений",
   description:
-    "Простым языком: в чём суть «Метода пятёрок», как работает таймер от старта до старта, словарь терминов и разбор записи серии 7×5+3@120.",
+    "Простым языком: в чём суть «Метода пятёрок», как работает таймер от старта до старта, словарь терминов и разбор записи серии «7 × 5 + 3 · 120 сек».",
 };
 
 const sectionTitleClassName = "text-xl font-semibold tracking-tight sm:text-2xl";
@@ -132,7 +132,7 @@ export default function HelpPage() {
         <h2 className={sectionTitleClassName}>Формат записи серии</h2>
         <p className="leading-7 text-zinc-700 dark:text-zinc-200">
           Одна строка описывает всю серию. Разберём пример{" "}
-          <span className="font-mono font-semibold tabular-nums">7×5+3@120</span>:
+          <span className="font-mono font-semibold tabular-nums">7 × 5 + 3 · 120 сек</span>:
         </p>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
@@ -152,7 +152,7 @@ export default function HelpPage() {
               text: "В восьмом подходе сил хватило на 3 повторения — до отказа.",
             },
             {
-              value: "@120",
+              value: "· 120 сек",
               label: "интервал, секунд",
               text: "Между стартами подходов — 120 секунд (2 минуты).",
             },

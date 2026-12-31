@@ -290,7 +290,7 @@ export default function MatrixScreen() {
               {progress.map((item) => (
                 <article
                   key={`${item.exerciseId}|${item.curve}`}
-                  className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
+                  className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
                 >
                   <h3 className="font-semibold">
                     {item.exerciseName}{" "}
@@ -354,7 +354,7 @@ export default function MatrixScreen() {
           <button
             type="button"
             onClick={handleExportJson}
-            className="min-h-12 rounded-xl bg-zinc-900 px-5 text-base font-semibold text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            className="min-h-12 rounded-xl px-5 text-base font-medium border border-zinc-300 bg-white text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
           >
             Экспорт JSON
           </button>
