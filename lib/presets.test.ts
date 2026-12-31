@@ -9,6 +9,7 @@ describe('EXERCISE_PRESETS', () => {
       'Отжимания от пола',
       'Брусья',
       'ФБР-приседания',
+      'Обратные скандинавские',
       'Тяга верхнего блока',
     ]);
     expect(new Set(EXERCISE_PRESETS.map((e) => e.id)).size).toBe(EXERCISE_PRESETS.length);
@@ -33,12 +34,26 @@ describe('EXERCISE_PRESETS', () => {
 });
 
 describe('PROGRAM_TEMPLATES', () => {
-  it('содержит 3 именованных шаблона', () => {
+  it('содержит именованные шаблоны включая новые v2', () => {
     expect(PROGRAM_TEMPLATES.map((t) => t.name)).toEqual([
       'База верх (подтягивания + отжимания)',
       'Зал (брусья + тяга)',
+      'Ноги: баланс (присед + обратные скандинавские)',
+      'Верх: сплит (тяга / жим)',
       'ФБР-минимализм (20 мин)',
     ]);
+  });
+
+  it('шаблон «Ноги: баланс» покрывает квадрицепс, бицепс бедра и ягодицы', () => {
+    const legs = PROGRAM_TEMPLATES.find((t) => t.id === 'template-legs-balance');
+    expect(legs?.blocks.map((b) => b.exercise.id)).toEqual(['fbi-squats', 'reverse-nordic']);
+    const muscles = new Set(
+      legs?.blocks.flatMap((b) => Object.keys(b.exercise.muscleFactors)) ?? [],
+    );
+    expect(muscles.has('quads')).toBe(true);
+    expect(muscles.has('hamstrings')).toBe(true);
+    expect(muscles.has('glutes')).toBe(true);
+    expect(legs?.blocks[0].intensityLabel).toBe('56 см');
   });
 
   it('у каждого шаблона есть блоки с сериями и лимитом времени 20 мин', () => {

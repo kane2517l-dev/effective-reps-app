@@ -369,3 +369,16 @@ describe('целевой размер подхода targetReps >= 6', () => {
     expect(suggestion.action).toBe('increase-difficulty');
   });
 });
+
+describe('одиночный подход режима «Короткий минимум»', () => {
+  it('серия из одного подхода считается как обычный целевой подход', () => {
+    expect(calculateEReps({ completedSets: 1, targetReps: 4, tailReps: 0, cadenceSec: 120 })).toMatchObject({
+      baseEReps: 4,
+      seriesEReps: 4,
+    });
+    expect(calculateEReps({ completedSets: 1, targetReps: 8, tailReps: 0, cadenceSec: 120 })).toMatchObject({
+      baseEReps: 5,
+      seriesEReps: 5,
+    });
+  });
+});

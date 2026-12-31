@@ -140,6 +140,7 @@ export interface TrainingScreenProps {
   /** Очередь блоков программы из конструктора: "id.cadence.target.tail.timeCap,..." */
   initialBlocks?: string;
   initialBlockIndex?: string;
+  initialIntensityLabel?: string;
 }
 
 interface ProgramBlockRef {
@@ -148,27 +149,34 @@ interface ProgramBlockRef {
   targetReps: number;
   tailReps: number;
   timeCapMinutes: number;
+  intensityLabel?: string;
+}
+
+function decodeParamPart(raw: string | undefined): string {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 }
 
 function parseProgramBlocksParam(value: string | undefined): ProgramBlockRef[] {
   if (!value) return [];
   const blocks: ProgramBlockRef[] = [];
   for (const part of value.split(",")) {
-    const [rawId, cadenceRaw, targetRaw, tailRaw, timeCapRaw] = part.split(".");
-    if (!rawId) continue;
-    let exerciseId = rawId;
-    try {
-      exerciseId = decodeURIComponent(rawId);
-    } catch {
-      exerciseId = rawId;
-    }
+    const [rawId, cadenceRaw, targetRaw, tailRaw, timeCapRaw, rawIntensity] =
+      part.split("|");
+    const exerciseId = decodeParamPart(rawId);
     if (!exerciseId) continue;
+    const intensityLabel = decodeParamPart(rawIntensity).trim();
     blocks.push({
       exerciseId,
       cadenceSec: parseBoundedIntParam(cadenceRaw, 5, 600, DEFAULT_CADENCE_SEC),
       targetReps: parseBoundedIntParam(targetRaw, 1, 20, TARGET_REPS),
       tailReps: parseBoundedIntParam(tailRaw, 0, 20, 0),
       timeCapMinutes: parseBoundedIntParam(timeCapRaw, 1, 240, TIME_CAP_MINUTES),
+      intensityLabel: intensityLabel || undefined,
     });
   }
   return blocks;
@@ -181,6 +189,7 @@ export default function TrainingScreen({
   initialTimeCapMinutes,
   initialBlocks,
   initialBlockIndex,
+  initialIntensityLabel,
 }: TrainingScreenProps = {}) {
   const [exerciseSelection, setExerciseSelection] = useState<string | null>(null);
   const [cadenceSec, setCadenceSec] = useState(() =>
@@ -198,8 +207,15 @@ export default function TrainingScreen({
       0,
     ),
   );
+  const [intensityLabel, setIntensityLabel] = useState(
+    () =>
+      initialIntensityLabel ??
+      programQueue[blockIndex]?.intensityLabel ??
+      "",
+  );
   const [sets, setSets] = useState<RecordedSet[]>([]);
   const [showTailPicker, setShowTailPicker] = useState(false);
+  const [showShortPicker, setShowShortPicker] = useState(false);
   const [finished, setFinished] = useState(false);
   const [finishedElapsedMinutes, setFinishedElapsedMinutes] = useState(0);
   const [sessionStartedAt, setSessionStartedAt] = useState<number | null>(null);
@@ -258,16 +274,19 @@ export default function TrainingScreen({
   const tailReps = sets.find((set) => set.kind === "tail")?.reps ?? 0;
   const lastSet = sets[sets.length - 1];
 
-  const draftSeries: SetSeries = {
-    completedSets: fullSets,
-    targetReps,
-    tailReps,
-    cadenceSec,
-  };
+  const shortSet = sets.find((set) => set.kind === "short");
+  const draftSeries: SetSeries = shortSet
+    ? { completedSets: 1, targetReps: shortSet.reps, tailReps: 0, cadenceSec }
+    : {
+        completedSets: fullSets,
+        targetReps,
+        tailReps,
+        cadenceSec,
+      };
 
   const result = useMemo(
     () =>
-      fullSets >= 1
+      fullSets >= 1 || shortSet
         ? calculateEReps(draftSeries, {
             curve,
             exercise,
@@ -275,7 +294,7 @@ export default function TrainingScreen({
           })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- draftSeries собирается из примитивов ниже
-    [fullSets, tailReps, targetReps, cadenceSec, curve, exercise, allowFivesForLegs],
+    [fullSets, shortSet, tailReps, targetReps, cadenceSec, curve, exercise, allowFivesForLegs],
   );
 
   const previewWarnings = useMemo(
@@ -283,11 +302,11 @@ export default function TrainingScreen({
       result?.warnings ??
       collectWarnings(draftSeries, exercise, { allowFivesForLegs }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- draftSeries собирается из примитивов ниже
-    [result, exercise, allowFivesForLegs, fullSets, tailReps, targetReps, cadenceSec],
+    [result, exercise, allowFivesForLegs, fullSets, shortSet, tailReps, targetReps, cadenceSec],
   );
 
   const suggestion =
-    finished && fullSets >= 1
+    finished && (fullSets >= 1 || shortSet)
       ? suggestNextStep({
           series: draftSeries,
           elapsedMinutes: finishedElapsedMinutes,
@@ -495,6 +514,7 @@ export default function TrainingScreen({
     setExerciseSelection(next.exerciseId);
     setTargetReps(next.targetReps);
     setCadenceSec(next.cadenceSec);
+    setIntensityLabel(next.intensityLabel ?? "");
     setSets([]);
     setFinished(false);
     setFinishedElapsedMinutes(0);
@@ -504,6 +524,46 @@ export default function TrainingScreen({
     resetAnnouncer();
     // Таймер (intervalStartedAt) и старт сессии не трогаем: отсчёт продолжается
     // с новым интервалом, настройки звука/голоса сохраняются как есть.
+  }
+
+  function toggleShortAmplitudeForLastSet() {
+    if (!lastSet) return;
+    setSets((prev) =>
+      prev.map((set, index) =>
+        index === prev.length - 1
+          ? { ...set, shortAmplitude: !set.shortAmplitude }
+          : set,
+      ),
+    );
+  }
+
+  function recordShortSet(reps: number) {
+    if (sets.length > 0 || finished) return;
+    ensureAudioContext();
+    // eslint-disable-next-line react-hooks/purity -- обработчик события, не рендер
+    const at = Date.now();
+    const short: RecordedSet = {
+      reps,
+      kind: "short",
+      cheating: false,
+      at: new Date(at).toISOString(),
+    };
+    setSavedRecord(null);
+    setSaveError(null);
+    setSets([short]);
+    setShowShortPicker(false);
+    setShowTailPicker(false);
+    setFinished(true);
+    setFinishedElapsedMinutes(
+      sessionStartedAt === null ? 0 : Math.max(0, (at - sessionStartedAt) / 60000),
+    );
+    if (sessionStartedAt === null) {
+      setSessionStartedAt(at);
+    }
+    stopInterval();
+    ensureAudioContext();
+    if (soundEnabled) beep(520, 0.15);
+    if (speechEnabled) speak("Серия завершена");
   }
 
   function saveSeries() {
@@ -519,6 +579,7 @@ export default function TrainingScreen({
         savedAt: new Date().toISOString(),
         exerciseId: exercise.id,
         exerciseName: exercise.name,
+        intensityLabel: intensityLabel || undefined,
         series: draftSeries,
         sets,
         curve,
@@ -745,6 +806,14 @@ export default function TrainingScreen({
           </p>
         ) : null}
 
+        {intensityLabel ? (
+          <p className="mt-2">
+            <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-800 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-200">
+              Интенсивность: {intensityLabel}
+            </span>
+          </p>
+        ) : null}
+
         {nextBlockRef ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
@@ -865,8 +934,14 @@ export default function TrainingScreen({
                   key={`${set.at}-${index}`}
                   className="rounded-full bg-zinc-100 px-3 py-1 text-sm text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                 >
-                  {index + 1}. {set.kind === "tail" ? `хвост ${set.reps}` : `${set.reps} повторений`}
+                  {index + 1}.{" "}
+                  {set.kind === "tail"
+                    ? `хвост ${set.reps}`
+                    : set.kind === "short"
+                      ? `короткий минимум: ${set.reps} повторений`
+                      : `${set.reps} повторений`}
                   {set.cheating ? " · читинг" : ""}
+                  {set.shortAmplitude ? " · короткая амплитуда" : ""}
                 </span>
               ))}
             </div>
@@ -950,6 +1025,54 @@ export default function TrainingScreen({
           </button>
         </div>
 
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={toggleShortAmplitudeForLastSet}
+            disabled={!lastSet}
+            aria-pressed={lastSet?.shortAmplitude ?? false}
+            className={`min-h-12 rounded-2xl px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+              lastSet?.shortAmplitude
+                ? "bg-amber-600 text-white hover:bg-amber-500"
+                : "bg-zinc-200 text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+            }`}
+          >
+            {lastSet?.shortAmplitude ? "☑ Короткая амплитуда" : "☐ Короткая амплитуда"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowShortPicker((prev) => !prev)}
+            disabled={finished || sets.length > 0}
+            aria-expanded={showShortPicker}
+            className="min-h-12 rounded-2xl border border-dashed border-zinc-400 px-4 text-sm font-semibold text-zinc-800 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:text-zinc-100 dark:hover:bg-zinc-800"
+          >
+            Короткий минимум (1 подход)
+          </button>
+        </div>
+
+        {showShortPicker && !finished && sets.length === 0 ? (
+          <div className="mt-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950">
+            <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
+              Один подход почти до отказа: сколько повторений удалось?
+            </p>
+            <div className="mt-3 grid grid-cols-5 gap-2">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((reps) => (
+                <button
+                  key={reps}
+                  type="button"
+                  onClick={() => recordShortSet(reps)}
+                  className="min-h-12 rounded-xl bg-zinc-900 text-base font-semibold text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+                >
+                  {reps}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+              Для дней с низкой готовностью: зафиксируйте добивку без длинной серии.
+            </p>
+          </div>
+        ) : null}
+
         {!finished && fullSets >= 1 ? (
           <button
             type="button"
@@ -970,6 +1093,12 @@ export default function TrainingScreen({
               <span className="font-medium">Серия:</span>{" "}
               {result ? formatSetSeries(draftSeries) : "— (засчитайте первый подход)"}
             </p>
+            {sets.some((set) => set.shortAmplitude) ? (
+              <p className="text-zinc-600 dark:text-zinc-300">
+                Есть подходы с укороченной амплитудой — они отмечены в истории;
+                очки считаются как обычно.
+              </p>
+            ) : null}
             <p className="text-zinc-600 dark:text-zinc-300">
               Очки складываются из полных подходов и хвоста: чем ближе повторения к
               отказу и чем короче отдых, тем больше очков. Итог распределяется по

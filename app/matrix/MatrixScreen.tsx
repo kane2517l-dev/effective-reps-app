@@ -323,6 +323,23 @@ export default function MatrixScreen() {
                       {item.curve === "linear" ? "Линейная" : "Гиперболическая"}
                     </span>
                   </h3>
+                  {item.currentIntensityLabel || item.previousIntensityLabel ? (
+                    <p className="mt-1 text-sm tabular-nums text-zinc-600 dark:text-zinc-300">
+                      {item.previousIntensityLabel && item.currentIntensityLabel ? (
+                        <>
+                          Интенсивность: {item.previousIntensityLabel} →{" "}
+                          {item.currentIntensityLabel}
+                          {item.intensityChanged ? (
+                            <span className="ml-1 font-medium text-emerald-700 dark:text-emerald-300">
+                              изменилась
+                            </span>
+                          ) : null}
+                        </>
+                      ) : (
+                        <>Интенсивность: {item.currentIntensityLabel ?? item.previousIntensityLabel}</>
+                      )}
+                    </p>
+                  ) : null}
                   {!item.comparable ? (
                     <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
                       Для сравнения нужны минимум две записи с этим упражнением и профилем

@@ -32,6 +32,14 @@ export const EXERCISE_PRESETS: readonly Exercise[] = [
     nextVariation: 'ФБР-приседания на одной ноге',
   },
   {
+    id: 'reverse-nordic',
+    name: 'Обратные скандинавские',
+    type: 'bodyweight',
+    muscleFactors: { quads: 1, hamstrings: 0.5, glutes: 0.5 },
+    isLegs: true,
+    nextVariation: 'Обратные скандинавские с отягощением',
+  },
+  {
     id: 'top-row',
     name: 'Тяга верхнего блока',
     type: 'external-load',
@@ -111,6 +119,49 @@ export const PROGRAM_TEMPLATES: readonly WorkoutProgram[] = [
         cadenceSec: 120,
       }),
       templateBlock('template-gym', 1, 'top-row', {
+        completedSets: 5,
+        targetReps: 5,
+        tailReps: 0,
+        cadenceSec: 120,
+      }),
+    ],
+  },
+  {
+    id: 'template-legs-balance',
+    name: 'Ноги: баланс (присед + обратные скандинавские)',
+    template: 'bodyweight',
+    blocks: [
+      {
+        ...templateBlock(
+          'template-legs-balance',
+          0,
+          'fbi-squats',
+          { completedSets: 4, targetReps: 5, tailReps: 0, cadenceSec: 90 },
+          20,
+        ),
+        intensityLabel: '56 см',
+      },
+      templateBlock(
+        'template-legs-balance',
+        1,
+        'reverse-nordic',
+        { completedSets: 3, targetReps: 5, tailReps: 0, cadenceSec: 120 },
+        20,
+      ),
+    ],
+  },
+  {
+    id: 'template-upper-split',
+    name: 'Верх: сплит (тяга / жим)',
+    template: 'bodyweight',
+    blocks: [
+      templateBlock('template-upper-split', 0, 'top-row', {
+        completedSets: 5,
+        targetReps: 5,
+        tailReps: 0,
+        cadenceSec: 120,
+      }),
+      templateBlock('template-upper-split', 1, 'push-ups', {
         completedSets: 5,
         targetReps: 5,
         tailReps: 0,

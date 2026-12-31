@@ -15,6 +15,7 @@ function makeRecord(id: string): WorkoutHistoryRecord {
     savedAt: '2026-12-07T10:00:00.000Z',
     exerciseId: 'push-ups',
     exerciseName: 'Отжимания, от пола',
+    intensityLabel: '56 см',
     series: { completedSets: 7, targetReps: 5, tailReps: 3, cadenceSec: 120 },
     sets: [
       { reps: 5, kind: 'full', cheating: false, at: '2026-12-07T10:00:00.000Z' },
@@ -36,6 +37,7 @@ describe('JSON резервная копия', () => {
     const parsed = parseBackupJson(JSON.stringify(backup));
     expect(parsed.backup.history).toHaveLength(1);
     expect(parsed.backup.history[0].id).toBe('a');
+    expect(parsed.backup.history[0].intensityLabel).toBe('56 см');
     expect(parsed.skipped).toBe(0);
     expect(parsed.errors).toEqual([]);
   });

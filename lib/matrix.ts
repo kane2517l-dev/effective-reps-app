@@ -147,6 +147,11 @@ export interface ExerciseProgress {
   /** Сравниваем только записи с одинаковыми упражнением и профилем кривой. */
   comparable: boolean;
   currentSavedAt: string | null;
+  /** Интенсивность текущей и предыдущей записи (числовой метод), если задана. */
+  currentIntensityLabel?: string;
+  previousIntensityLabel?: string;
+  /** Интенсивность изменилась между записями (например, «32 см» -> «56 см»). */
+  intensityChanged: boolean;
   deltas: MuscleDelta[];
 }
 
@@ -180,6 +185,10 @@ export function buildExerciseProgress(
       curve: current.curve,
       comparable: sorted.length >= 2,
       currentSavedAt: current.savedAt,
+      currentIntensityLabel: current.intensityLabel,
+      previousIntensityLabel:
+        sorted.length >= 2 ? sorted[sorted.length - 2].intensityLabel : undefined,
+      intensityChanged: false,
       deltas: [],
     };
     if (sorted.length < 2) {
@@ -187,6 +196,8 @@ export function buildExerciseProgress(
       continue;
     }
     const previous = sorted[sorted.length - 2];
+    base.intensityChanged =
+      (previous.intensityLabel ?? null) !== (current.intensityLabel ?? null);
     const muscles = MUSCLE_ORDER.filter(
       (muscle) =>
         countedValue(current, muscle, preset) > 0 ||

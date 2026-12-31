@@ -74,6 +74,9 @@ function trainingUrl(
     targetReps: String(block.series.targetReps),
     timeCapMinutes: String(block.timeCapMinutes ?? DEFAULT_TIME_CAP_MINUTES),
   });
+  if (block.intensityLabel) {
+    params.set("intensityLabel", block.intensityLabel);
+  }
   if (programBlocks && programBlocks.length > 1) {
     params.set("blockIndex", String(Math.min(blockIndex, programBlocks.length - 1)));
     params.set(
@@ -86,7 +89,8 @@ function trainingUrl(
             item.series.targetReps,
             item.series.tailReps,
             item.timeCapMinutes ?? DEFAULT_TIME_CAP_MINUTES,
-          ].join("."),
+            encodeURIComponent(item.intensityLabel ?? ""),
+          ].join("|"),
         )
         .join(","),
     );
@@ -321,6 +325,29 @@ function BlockEditor({
         )}
       </div>
 
+      <div className="mt-3">
+        <label htmlFor={`intensity-${block.id}`} className={labelClassName}>
+          Интенсивность (необязательно)
+        </label>
+        <input
+          id={`intensity-${block.id}`}
+          type="text"
+          value={block.intensityLabel ?? ""}
+          onChange={(event) =>
+            onChange({
+              ...block,
+              intensityLabel: event.target.value || undefined,
+            })
+          }
+          placeholder="56 см · 32 см · 16 кг"
+          className={`mt-1 w-full ${inputClassName}`}
+        />
+        <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
+          Числовая сложность: показывается на тренировке и в динамике матрицы, только
+          если заполнено.
+        </p>
+      </div>
+
       {warnings.length > 0 ? (
         <ul className="mt-3 list-disc space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 pl-8 text-sm leading-6 text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
           {warnings.map((warning) => (
@@ -515,6 +542,13 @@ export default function BuilderScreen() {
                   упражнения прямо на экране «Тренировка».
                 </p>
               ) : null}
+              {template.id === "template-legs-balance" ? (
+                <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
+                  Пара для баланса ног: присед развивает квадрицепс и ягодицы, обратные
+                  скандинавские догружают квадрицепс и включают бицепс бедра —
+                  передняя и задняя поверхность работают вместе.
+                </p>
+              ) : null}
               <ul className="mt-3 flex-1 space-y-1.5 pb-4 text-sm text-zinc-700 dark:text-zinc-200">
                 {template.blocks.map((block) => (
                   <li key={block.id}>
@@ -522,6 +556,11 @@ export default function BuilderScreen() {
                     <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap tabular-nums dark:bg-zinc-800">
                       {formatSetSeries(block.series)}
                     </span>
+                    {block.intensityLabel ? (
+                      <span className="ml-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-emerald-800 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-200">
+                        {block.intensityLabel}
+                      </span>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -575,6 +614,11 @@ export default function BuilderScreen() {
                       <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap tabular-nums dark:bg-zinc-800">
                         {formatSetSeries(block.series)}
                       </span>
+                      {block.intensityLabel ? (
+                        <span className="ml-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-emerald-800 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-200">
+                          {block.intensityLabel}
+                        </span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>

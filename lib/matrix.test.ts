@@ -106,6 +106,35 @@ describe('buildExerciseProgress', () => {
     expect(progress.every((item) => item.deltas.length === 0)).toBe(true);
   });
 
+  it('учитывает интенсивность: помечает смену «32 см» -> «56 см»', () => {
+    const progress = buildExerciseProgress([
+      makeRecord({ id: 'old', intensityLabel: '32 см' }),
+      makeRecord({
+        id: 'new',
+        savedAt: '2026-12-14T10:00:00.000Z',
+        intensityLabel: '56 см',
+      }),
+    ]);
+    expect(progress[0].currentIntensityLabel).toBe('56 см');
+    expect(progress[0].previousIntensityLabel).toBe('32 см');
+    expect(progress[0].intensityChanged).toBe(true);
+    expect(progress[0].comparable).toBe(true);
+  });
+
+  it('интенсивность не меняется при одинаковых или пустых метках', () => {
+    const same = buildExerciseProgress([
+      makeRecord({ id: 'a', intensityLabel: '16 кг' }),
+      makeRecord({ id: 'b', savedAt: '2026-12-14T10:00:00.000Z', intensityLabel: '16 кг' }),
+    ]);
+    expect(same[0].intensityChanged).toBe(false);
+    const empty = buildExerciseProgress([
+      makeRecord({ id: 'a' }),
+      makeRecord({ id: 'b', savedAt: '2026-12-14T10:00:00.000Z' }),
+    ]);
+    expect(empty[0].intensityChanged).toBe(false);
+    expect(empty[0].currentIntensityLabel).toBeUndefined();
+  });
+
   it('помечает регресс как down', () => {
     const progress = buildExerciseProgress([
       makeRecord({ id: 'old' }),
