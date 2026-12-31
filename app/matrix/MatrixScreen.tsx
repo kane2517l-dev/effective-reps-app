@@ -9,6 +9,7 @@ import {
 import {
   HISTORY_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
+  clearHistory,
   getDefaultStorage,
   loadCustomExercises,
   loadHistory,
@@ -100,6 +101,21 @@ export default function MatrixScreen() {
       programs: loadPrograms(storage),
       customExercises: loadCustomExercises(storage),
     };
+  }
+
+  function handleClearHistory() {
+    if (!window.confirm("Удалить всю историю тренировок? Матрица прогресса обнулится.")) {
+      return;
+    }
+    const storage = getDefaultStorage();
+    if (!storage) return;
+    // Очищается только история; программы, упражнения и настройки не затрагиваются.
+    clearHistory(storage);
+    notifyLocalStorageChanged();
+    setImportError(null);
+    setImportResult(
+      "История тренировок очищена. Программы, упражнения и настройки сохранены.",
+    );
   }
 
   function handleExportJson() {
@@ -206,7 +222,8 @@ export default function MatrixScreen() {
         </div>
       ) : (
         <>
-          <p className="text-sm leading-6 text-zinc-500 dark:text-zinc-400">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
             Показаны записи с профилем «
             {activeCurve === "linear" ? "Линейная" : "Гиперболическая"}» — по умолчанию
             используется линейный. Детализация мышц:{" "}
@@ -215,6 +232,14 @@ export default function MatrixScreen() {
               : "все группы"}{" "}
             (меняется в «Настройках»); записей в истории: {history.length}.
           </p>
+          <button
+            type="button"
+            onClick={handleClearHistory}
+            className="min-h-11 shrink-0 rounded-xl border border-red-300 bg-white px-4 text-sm font-medium text-red-700 transition hover:bg-red-50 dark:border-red-900 dark:bg-zinc-900 dark:text-red-300 dark:hover:bg-red-950/50"
+          >
+            Очистить историю
+          </button>
+          </div>
 
           {recordsForProfile.length === 0 ? (
             <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100">
