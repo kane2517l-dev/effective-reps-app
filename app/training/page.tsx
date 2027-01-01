@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import TrainingScreen from "./TrainingScreen";
 
 export const metadata: Metadata = {
-  title: "Тренировка — Метод эффективных повторений",
+  title: "Тренировка",
   description:
     "Таймер от старта до старта, карточка текущего подхода, разбор расчёта эффективных повторений и сохранение серии на устройстве.",
 };

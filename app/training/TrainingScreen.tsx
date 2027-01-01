@@ -68,6 +68,56 @@ function formatClock(totalSec: number): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+function SoundIcon({ enabled }: { enabled: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5"
+    >
+      <path
+        d="M11 5 6 9H2v6h4l5 4V5z"
+        fill="currentColor"
+        stroke="none"
+      />
+      {enabled ? (
+        <>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </>
+      ) : (
+        <>
+          <line x1="23" y1="9" x2="17" y2="15" />
+          <line x1="17" y1="9" x2="23" y2="15" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function VoiceIcon({ enabled }: { enabled: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5"
+    >
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+      {enabled ? null : <line x1="3" y1="3" x2="21" y2="21" />}
+    </svg>
+  );
+}
+
 function createRecordId(): string {
   try {
     return crypto.randomUUID();
@@ -220,6 +270,7 @@ export default function TrainingScreen({
   const [finishedElapsedMinutes, setFinishedElapsedMinutes] = useState(0);
   const [sessionStartedAt, setSessionStartedAt] = useState<number | null>(null);
   const [intervalStartedAt, setIntervalStartedAt] = useState<number | null>(null);
+  const [pausedRemainingSec, setPausedRemainingSec] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const settingsRaw = useSyncExternalStore(
     subscribeToStorage,
@@ -317,12 +368,17 @@ export default function TrainingScreen({
       : null;
 
   const remainingSec = useMemo(() => {
-    if (intervalStartedAt === null) return cadenceSec;
+    if (intervalStartedAt === null) {
+      return pausedRemainingSec === null
+        ? cadenceSec
+        : clamp(pausedRemainingSec, 0, cadenceSec);
+    }
     const elapsedSec = Math.floor((now - intervalStartedAt) / 1000);
     return clamp(cadenceSec - elapsedSec, 0, cadenceSec);
-  }, [intervalStartedAt, now, cadenceSec]);
+  }, [intervalStartedAt, now, cadenceSec, pausedRemainingSec]);
 
   const timerRunning = intervalStartedAt !== null;
+  const timerPaused = intervalStartedAt === null && pausedRemainingSec !== null;
   const timerFinished = timerRunning && remainingSec === 0;
   const progressPercent =
     cadenceSec > 0 ? Math.round((remainingSec / cadenceSec) * 100) : 0;
@@ -427,6 +483,7 @@ export default function TrainingScreen({
 
   function startInterval(at: number) {
     resetAnnouncer();
+    setPausedRemainingSec(null);
     setNow(at);
     setIntervalStartedAt(at);
     setSessionStartedAt((prev) => prev ?? at);
@@ -434,11 +491,40 @@ export default function TrainingScreen({
 
   function stopInterval() {
     resetAnnouncer();
+    setPausedRemainingSec(null);
     setIntervalStartedAt(null);
   }
 
+  function toggleTimer() {
+    ensureAudioContext();
+    if (timerRunning) {
+      setPausedRemainingSec(clamp(remainingSec, 0, cadenceSec));
+      resetAnnouncer();
+      setIntervalStartedAt(null);
+      return;
+    }
+    // eslint-disable-next-line react-hooks/purity -- обработчик события, не рендер
+    const nowMs = Date.now();
+    const resumeAt =
+      nowMs -
+      Math.max(0, cadenceSec - (pausedRemainingSec ?? cadenceSec)) * 1000;
+    resetAnnouncer();
+    setNow(resumeAt);
+    setIntervalStartedAt(resumeAt);
+    setPausedRemainingSec(null);
+    setSessionStartedAt((prev) => prev ?? nowMs);
+  }
+
   function adjustCadence(nextCadenceSec: number) {
-    setCadenceSec(clamp(nextCadenceSec, MIN_CADENCE_INPUT_SEC, MAX_CADENCE_INPUT_SEC));
+    const clampedCadence = clamp(
+      nextCadenceSec,
+      MIN_CADENCE_INPUT_SEC,
+      MAX_CADENCE_INPUT_SEC,
+    );
+    setCadenceSec(clampedCadence);
+    setPausedRemainingSec((prev) =>
+      prev === null ? null : clamp(prev, 0, clampedCadence),
+    );
     resetAnnouncer();
   }
 
@@ -522,6 +608,9 @@ export default function TrainingScreen({
     setExerciseSelection(next.exerciseId);
     setTargetReps(next.targetReps);
     setCadenceSec(next.cadenceSec);
+    setPausedRemainingSec((prev) =>
+      prev === null ? null : clamp(prev, 0, next.cadenceSec),
+    );
     setIntensityLabel(next.intensityLabel ?? "");
     setSets([]);
     setFinished(false);
@@ -626,138 +715,149 @@ export default function TrainingScreen({
   const muscleEntries = result ? Object.entries(result.muscleEReps) : [];
 
   return (
-    <section className="space-y-5 py-6">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Тренировка</h1>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          {exercise.name} · цель {targetReps} повторений · интервал {cadenceSec} сек
-          {intensityLabel ? ` · ${intensityLabel}` : ""}
-        </p>
-      </div>
+    <section aria-label="Тренировка" className="space-y-4 py-4 sm:space-y-5 sm:py-6">
 
       {/* Таймер */}
-      <div className="rounded-3xl bg-zinc-950 p-6 text-white shadow-lg sm:p-8 dark:bg-zinc-900">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-medium tracking-widest text-zinc-400 uppercase">
-              До старта следующего подхода
-              <Link
-                href="/help#timer"
-                aria-label="Что значит «от старта до старта»? Открыть справку"
-                className="ml-2 inline-flex h-5 w-5 translate-y-[-1px] items-center justify-center rounded-full bg-zinc-800 align-middle text-[11px] font-semibold text-zinc-300 normal-case transition hover:bg-zinc-700 hover:text-white"
-              >
-                ?
-              </Link>
-            </p>
-            <p
-              className={`font-mono text-6xl font-semibold tabular-nums sm:text-7xl ${isPreSignal ? "text-amber-400" : "text-white"}`}
-              aria-live="off"
+      <div className="rounded-3xl border border-zinc-200 bg-white p-5 text-zinc-950 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-white sm:p-6">
+        <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm leading-snug">
+          <span className="font-semibold">{exercise.name}</span>
+          <span className="text-zinc-500 tabular-nums dark:text-zinc-400">
+            цель {targetReps} · {cadenceSec} сек
+            {intensityLabel ? ` · ${intensityLabel}` : ""}
+          </span>
+        </p>
+
+        <p className="mt-3 text-[11px] font-medium tracking-widest text-zinc-500 uppercase dark:text-zinc-400">
+          До старта следующего подхода
+          <Link
+            href="/help#timer"
+            aria-label="Что значит «от старта до старта»? Открыть справку"
+            className="ml-2 inline-flex h-5 w-5 translate-y-[-1px] items-center justify-center rounded-full bg-zinc-100 align-middle text-[11px] font-semibold text-zinc-600 normal-case transition hover:bg-zinc-200 hover:text-zinc-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white"
+          >
+            ?
+          </Link>
+        </p>
+
+        <div className="mt-1 flex items-start justify-between gap-3">
+          <p
+            className={`font-mono text-6xl font-semibold tabular-nums sm:text-7xl ${isPreSignal ? "text-amber-600 dark:text-amber-400" : "text-zinc-950 dark:text-white"}`}
+            aria-live="off"
+          >
+            {formatClock(remainingSec)}
+          </p>
+          <div className="flex shrink-0 flex-col items-end gap-2">
+            <span
+              aria-label={`Подходов засчитано: ${fullSets}`}
+              className="inline-flex min-h-9 items-center rounded-full bg-zinc-100 px-3 text-sm font-medium text-zinc-700 tabular-nums dark:bg-zinc-800 dark:text-zinc-200"
             >
-              {formatClock(remainingSec)}
-            </p>
-            <p className="mt-2 text-sm text-zinc-400">
-              {timerFinished
-                ? "Пора начинать подход"
-                : timerRunning
-                  ? isPreSignal
-                    ? `Приготовьтесь — старт через ${remainingSec} сек`
-                    : `Интервал ${cadenceSec} сек · лимит ${timeCapMinutes} мин · идёт отсчёт`
-                  : `Интервал ${cadenceSec} сек · лимит ${timeCapMinutes} мин · таймер остановлен`}
-            </p>
-          </div>
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                ensureAudioContext();
-                if (timerRunning) {
-                  stopInterval();
-                } else {
-                  // eslint-disable-next-line react-hooks/purity -- обработчик события, не рендер
-                  startInterval(Date.now());
-                }
-              }}
-              className="min-h-11 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-500"
-            >
-              {timerRunning ? "Сброс таймера" : "Старт интервала"}
-            </button>
-            <div className="flex gap-2" role="group" aria-label="Звуковые подсказки">
+              Подходов: {fullSets}
+            </span>
+            <div className="flex gap-1.5" role="group" aria-label="Звуковые подсказки">
               <button
                 type="button"
                 aria-pressed={soundEnabled}
+                aria-label={
+                  soundEnabled
+                    ? "Звук включён — нажмите, чтобы выключить"
+                    : "Звук выключен — нажмите, чтобы включить"
+                }
+                title={soundEnabled ? "Звук: вкл" : "Звук: выкл"}
                 onClick={() => {
                   ensureAudioContext();
                   updateSettings({ soundEnabled: !soundEnabled });
                 }}
-                className={`min-h-11 rounded-xl px-3 text-sm font-medium transition ${
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition ${
                   soundEnabled
-                    ? "bg-emerald-600 text-white hover:bg-emerald-500"
-                    : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300"
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    : "border-zinc-200 bg-zinc-50 text-zinc-400 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-500"
                 }`}
               >
-                Звук: {soundEnabled ? "вкл" : "выкл"}
+                <SoundIcon enabled={soundEnabled} />
               </button>
               <button
                 type="button"
                 aria-pressed={speechEnabled}
+                aria-label={
+                  speechEnabled
+                    ? "Голос включён — нажмите, чтобы выключить"
+                    : "Голос выключен — нажмите, чтобы включить"
+                }
+                title={speechEnabled ? "Голос: вкл" : "Голос: выкл"}
                 onClick={() => {
                   ensureAudioContext();
                   updateSettings({ speechEnabled: !speechEnabled });
                 }}
-                className={`min-h-11 rounded-xl px-3 text-sm font-medium transition ${
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition ${
                   speechEnabled
-                    ? "bg-emerald-600 text-white hover:bg-emerald-500"
-                    : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300"
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    : "border-zinc-200 bg-zinc-50 text-zinc-400 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-500"
                 }`}
               >
-                Голос: {speechEnabled ? "вкл" : "выкл"}
+                <VoiceIcon enabled={speechEnabled} />
               </button>
             </div>
           </div>
         </div>
 
-        <div className="mt-6 h-2 overflow-hidden rounded-full bg-zinc-800">
+        <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+          {timerFinished
+            ? "Пора начинать подход"
+            : timerRunning
+              ? isPreSignal
+                ? `Приготовьтесь — старт через ${remainingSec} сек`
+                : `Интервал ${cadenceSec} сек · лимит ${timeCapMinutes} мин · идёт отсчёт`
+              : timerPaused
+                ? `Пауза · осталось ${formatClock(remainingSec)}`
+                : `Интервал ${cadenceSec} сек · лимит ${timeCapMinutes} мин · таймер остановлен`}
+        </p>
+
+        <div className="mt-5 h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
           <div
-            className={`h-full rounded-full transition-[width] duration-200 ${isPreSignal ? "bg-amber-400" : "bg-emerald-500"}`}
+            className={`h-full rounded-full transition-[width] duration-200 ${isPreSignal ? "bg-amber-500" : "bg-emerald-500"}`}
             style={{ width: `${progressPercent}%` }}
           />
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={recordFullSet}
-            disabled={finished}
-            className="min-h-16 rounded-2xl bg-emerald-600 px-4 text-lg font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            +{targetReps} (Выполнено)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowTailPicker((prev) => !prev);
-              setShowShortPicker(false);
-            }}
-            disabled={finished || fullSets < 1 || targetReps < 2}
-            aria-expanded={showTailPicker}
-            className="min-h-16 rounded-2xl bg-amber-500 px-4 text-lg font-semibold text-white transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Хвост / Отказ
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={toggleTimer}
+          aria-label={
+            timerRunning
+              ? "Пауза таймера"
+              : timerPaused
+                ? "Продолжить таймер"
+                : "Старт таймера"
+          }
+          className={`mt-5 min-h-14 w-full rounded-2xl text-lg font-semibold transition ${
+            timerRunning
+              ? "bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+              : "bg-emerald-600 text-white hover:bg-emerald-500"
+          }`}
+        >
+          {timerRunning ? "Пауза" : "Старт"}
+        </button>
 
         {showTailPicker && !finished ? (
-          <div className="mt-3 rounded-2xl bg-zinc-900 p-4">
-            <p className="text-sm font-medium text-zinc-200">
-              Сколько повторений в хвосте? Серия завершится.
-            </p>
+          <div className="mt-4 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/60">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
+                Сколько повторений в хвосте? Серия завершится.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowTailPicker(false)}
+                className="min-h-9 shrink-0 rounded-full px-2.5 text-sm font-medium text-zinc-500 transition hover:bg-zinc-200 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              >
+                Отмена
+              </button>
+            </div>
             <div className="mt-3 grid grid-cols-4 gap-2">
               {Array.from({ length: targetReps - 1 }, (_, i) => i + 1).map((reps) => (
                 <button
                   key={reps}
                   type="button"
                   onClick={() => recordTailSet(reps)}
-                  className="min-h-14 rounded-xl bg-zinc-800 text-lg font-semibold text-white transition hover:bg-zinc-700"
+                  className="min-h-14 rounded-xl border border-zinc-200 bg-white text-lg font-semibold text-zinc-900 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800 dark:text-white dark:hover:bg-zinc-700"
                 >
                   {reps}
                 </button>
@@ -766,40 +866,32 @@ export default function TrainingScreen({
           </div>
         ) : null}
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={undoLastSet}
-            disabled={sets.length === 0}
-            className="min-h-10 rounded-full px-3 text-sm font-medium text-zinc-300 underline-offset-2 transition hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Откат
-          </button>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={toggleCheatingForLastSet}
             disabled={!lastSet}
             aria-pressed={lastSet?.cheating ?? false}
-            className={`min-h-10 rounded-full px-3 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`inline-flex min-h-10 items-center rounded-full border px-3 text-sm font-medium transition disabled:cursor-not-allowed ${
               lastSet?.cheating
-                ? "bg-red-600 text-white hover:bg-red-500"
-                : "bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+                ? "border-red-600 bg-red-600 text-white hover:bg-red-500"
+                : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-200 dark:hover:bg-zinc-800"
             }`}
           >
-            {lastSet?.cheating ? "☑ Читинг" : "☐ Читинг"}
+            Читинг
           </button>
           <button
             type="button"
             onClick={toggleShortAmplitudeForLastSet}
             disabled={!lastSet}
             aria-pressed={lastSet?.shortAmplitude ?? false}
-            className={`min-h-10 rounded-full px-3 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`inline-flex min-h-10 items-center rounded-full border px-3 text-sm font-medium transition disabled:cursor-not-allowed ${
               lastSet?.shortAmplitude
-                ? "bg-amber-600 text-white hover:bg-amber-500"
-                : "bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+                ? "border-amber-600 bg-amber-600 text-white hover:bg-amber-500"
+                : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-200 dark:hover:bg-zinc-800"
             }`}
           >
-            {lastSet?.shortAmplitude ? "☑ Короткая амплитуда" : "☐ Короткая амплитуда"}
+            Короткая амплитуда
           </button>
           <button
             type="button"
@@ -809,20 +901,15 @@ export default function TrainingScreen({
             }}
             disabled={finished || sets.length > 0}
             aria-expanded={showShortPicker}
-            className="min-h-10 rounded-full border border-dashed border-zinc-600 px-3 text-sm font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex min-h-10 items-center rounded-full border border-dashed border-zinc-300 px-3 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             Короткий минимум (1 подход)
           </button>
-          <span className="ml-auto text-sm tabular-nums text-zinc-400">
-            Подходов: {fullSets}
-            {tailReps > 0 ? ` · хвост ${tailReps}` : ""}
-            {shortSet ? " · короткий минимум" : ""}
-          </span>
         </div>
 
         {showShortPicker && !finished && sets.length === 0 ? (
-          <div className="mt-3 rounded-2xl bg-zinc-900 p-4">
-            <p className="text-sm font-medium text-zinc-200">
+          <div className="mt-4 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/60">
+            <p className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
               Один подход почти до отказа: сколько повторений удалось?
             </p>
             <div className="mt-3 grid grid-cols-5 gap-2">
@@ -831,18 +918,17 @@ export default function TrainingScreen({
                   key={reps}
                   type="button"
                   onClick={() => recordShortSet(reps)}
-                  className="min-h-12 rounded-xl bg-zinc-800 text-base font-semibold text-white transition hover:bg-zinc-700"
+                  className="min-h-12 rounded-xl border border-zinc-200 bg-white text-base font-semibold text-zinc-900 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800 dark:text-white dark:hover:bg-zinc-700"
                 >
                   {reps}
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-sm text-zinc-400">
+            <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
               Для дней с низкой готовностью: зафиксируйте добивку без длинной серии.
             </p>
           </div>
         ) : null}
-
       </div>
 
       {/* Предупреждения (неблокирующие): видны сразу при настройке серии */}
@@ -1073,7 +1159,7 @@ export default function TrainingScreen({
             </div>
           ) : (
             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              Серия ещё не начата — нажмите «+{targetReps} (Выполнено)» после подхода.
+              Серия ещё не начата — нажмите «+{targetReps}» в нижнем баре после подхода.
             </p>
           )}
         </div>
@@ -1196,7 +1282,7 @@ export default function TrainingScreen({
             Сохранить серию в историю
           </button>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
-            До сохранения серию можно поправить кнопкой «Откат» выше.
+            До сохранения серию можно поправить кнопкой «Откат» в нижнем баре.
           </p>
         </div>
       ) : null}
@@ -1256,16 +1342,20 @@ export default function TrainingScreen({
         )}
       </div>
 
-      <div aria-hidden="true" className="h-20 sm:hidden" />
+      <div aria-hidden="true" className="h-24" />
 
       {!showTailPicker && !showShortPicker ? (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95 sm:hidden">
-          <div className="grid grid-cols-3 gap-2 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white/95 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+          <div
+            role="group"
+            aria-label="Запись подходов"
+            className="mx-auto grid w-full max-w-5xl grid-cols-3 gap-2 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6"
+          >
             <button
               type="button"
               onClick={recordFullSet}
               disabled={finished}
-              className="min-h-14 rounded-xl bg-emerald-600 px-2 text-base font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-14 rounded-2xl bg-emerald-600 px-2 text-base font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-400"
             >
               +{targetReps}
             </button>
@@ -1273,7 +1363,7 @@ export default function TrainingScreen({
               type="button"
               onClick={() => setShowTailPicker(true)}
               disabled={finished || fullSets < 1 || targetReps < 2}
-              className="min-h-14 rounded-xl bg-amber-500 px-2 text-base font-semibold text-white transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-14 rounded-2xl bg-amber-500 px-2 text-base font-semibold text-white transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-400"
             >
               Хвост
             </button>
@@ -1281,7 +1371,7 @@ export default function TrainingScreen({
               type="button"
               onClick={undoLastSet}
               disabled={sets.length === 0}
-              className="min-h-14 rounded-xl bg-zinc-200 px-2 text-base font-semibold text-zinc-800 transition hover:bg-zinc-300 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-800 dark:text-zinc-100"
+              className="min-h-14 rounded-2xl bg-zinc-900 px-2 text-base font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-400"
             >
               Откат
             </button>
