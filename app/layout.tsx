@@ -16,6 +16,8 @@ export const metadata: Metadata = {
   description:
     "PWA-дневник тренировок по методу эффективных повторений («пятёрки»): таймер от старта до старта, конструктор программ, матрица прогресса.",
   icons: {
+    icon: "/icons/icon.svg",
+    shortcut: "/favicon.ico",
     apple: "/icons/apple-touch-icon.png",
   },
 };

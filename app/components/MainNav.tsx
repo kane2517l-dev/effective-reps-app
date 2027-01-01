@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import Logo from "./Logo";
 
 const MAIN_NAV_ITEMS = [
   { href: "/training", label: "Тренировка" },
@@ -64,16 +64,13 @@ export default function MainNav() {
       <Link
         href="/training"
         aria-label="Метод эффективных повторений — тренировка"
-        className="order-1 flex shrink-0 items-center"
+        className="order-1 flex shrink-0 items-center gap-2"
       >
-        {/* На мобильном (<640px) вместо длинного бренда — компактная иконка приложения */}
-        <Image
-          src="/icons/icon-192.png"
-          alt=""
-          width={36}
-          height={36}
-          className="h-9 w-9 rounded-[10px] object-cover sm:hidden"
-        />
+        {/* Единый знак eReps; на мобильном рядом короткое название, на десктопе — полное */}
+        <Logo className="h-9 w-9 shrink-0 sm:h-12 sm:w-12" />
+        <span className="text-sm font-bold tracking-tight whitespace-nowrap sm:hidden">
+          eReps
+        </span>
         <span className="hidden text-lg font-semibold tracking-tight whitespace-nowrap sm:inline">
           Метод эффективных повторений
         </span>
