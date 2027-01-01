@@ -37,7 +37,7 @@ export default function RootLayout({
             <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <Link
                 href="/training"
-                className="text-base font-semibold tracking-tight whitespace-nowrap sm:text-lg"
+                className="truncate text-base font-semibold tracking-tight sm:text-lg"
               >
                 Метод эффективных повторений
               </Link>

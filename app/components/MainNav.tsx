@@ -17,7 +17,7 @@ export default function MainNav() {
   return (
     <nav
       aria-label="Основная навигация"
-      className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:justify-end sm:overflow-visible sm:pb-0"
+      className="grid grid-cols-5 gap-0.5 sm:flex sm:items-center sm:justify-end sm:gap-1"
     >
       {NAV_ITEMS.map((item) => {
         const isActive =
@@ -27,13 +27,13 @@ export default function MainNav() {
             key={item.href}
             href={item.href}
             aria-current={isActive ? "page" : undefined}
-            className={`rounded-full px-3 py-2 text-sm font-medium whitespace-nowrap transition ${
+            className={`min-w-0 rounded-full px-0.5 py-1.5 text-center leading-tight font-medium transition sm:px-3 sm:py-2 sm:text-sm sm:whitespace-nowrap ${item.href === "/builder" ? "text-[10px]" : "text-[11px]"} ${
               isActive
                 ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
                 : "text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
             }`}
           >
-            <span className="sm:hidden">{item.short}</span>
+            <span className="block truncate sm:hidden">{item.short}</span>
             <span className="hidden sm:inline">{item.label}</span>
           </Link>
         );
