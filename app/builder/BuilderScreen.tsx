@@ -51,6 +51,85 @@ const PROGRAM_TEMPLATE_LABELS_RU: Record<
   "numeric-method": "Числовой метод",
 };
 
+interface TemplateCategoryBadge {
+  label: string;
+  className: string;
+}
+
+/** Спокойная цветовая кодировка только категории шаблона; фон карточки остаётся нейтральным. */
+function getTemplateCategory(template: WorkoutProgram): TemplateCategoryBadge {
+  if (template.template === "gym") {
+    return {
+      label: "Зал",
+      className:
+        "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900 dark:bg-sky-950/50 dark:text-sky-200",
+    };
+  }
+  if (template.blocks.some((block) => block.exercise.isLegs)) {
+    return {
+      label: "Ноги",
+      className:
+        "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-900 dark:bg-violet-950/50 dark:text-violet-200",
+    };
+  }
+  if (template.template === "numeric-method") {
+    return {
+      label: PROGRAM_TEMPLATE_LABELS_RU["numeric-method"],
+      className:
+        "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200",
+    };
+  }
+  if (template.template) {
+    return {
+      label: PROGRAM_TEMPLATE_LABELS_RU[template.template],
+      className:
+        "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200",
+    };
+  }
+  return {
+    label: "Без шаблона",
+    className:
+      "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200",
+  };
+}
+
+/** Пояснения к шаблонам скрыты по умолчанию и открываются кнопкой «Описание». */
+function getTemplateDescription(template: WorkoutProgram): string | null {
+  if (template.id === "template-fbi-minimal") {
+    return "Это пример сессии из одного блока (акцент на ноги). Для тренировки всего тела добавьте блоки в копию программы или переключайте упражнения прямо на экране «Тренировка».";
+  }
+  if (template.id === "template-legs-balance") {
+    return "Пара для баланса ног: присед развивает квадрицепс и ягодицы, обратные скандинавские догружают квадрицепс и включают бицепс бедра — передняя и задняя поверхность работают вместе.";
+  }
+  if (
+    ["template-upper-base", "template-upper-split", "template-gym"].includes(
+      template.id,
+    )
+  ) {
+    return "После основных блоков по желанию — добивка рук: сгибания на бицепс и разгибания на трицепс коротко, почти до отказа, одной мышцей.";
+  }
+  return null;
+}
+
+/** Строка блока в карточках: имя упражнения и чипы серией идут одной аккуратной группой без «рваных» переносов. */
+function BlockSummaryRow({ block }: { block: WorkoutBlock }) {
+  return (
+    <li className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+      <span className="min-w-0">{block.exercise.name}</span>
+      <span className="inline-flex shrink-0 items-center gap-1">
+        <span className="shrink-0 rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap tabular-nums dark:bg-zinc-800">
+          {formatSetSeries(block.series)}
+        </span>
+        {block.intensityLabel ? (
+          <span className="shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-emerald-800 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-200">
+            {block.intensityLabel}
+          </span>
+        ) : null}
+      </span>
+    </li>
+  );
+}
+
 function createId(): string {
   try {
     return crypto.randomUUID();
@@ -378,6 +457,10 @@ export default function BuilderScreen() {
 
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
   const [allowFivesForLegs, setAllowFivesForLegs] = useState(false);
+  const [showBeginnerHint, setShowBeginnerHint] = useState(false);
+  const [openTemplateDescriptionId, setOpenTemplateDescriptionId] = useState<string | null>(
+    null,
+  );
 
   // Форма нового упражнения
   const [customName, setCustomName] = useState("");
@@ -519,80 +602,106 @@ export default function BuilderScreen() {
         </p>
       </div>
 
-      <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/60">
-        <p className="font-medium text-amber-900 dark:text-amber-100">
-          Нет пока ни одного чистого повторения?
-        </p>
-        <p className="mt-1 text-sm leading-6 text-amber-800 dark:text-amber-200">
-          Начните с подводящих вариантов: подтягивания — с резинкой, с поддержкой ног
-          или прыжком вверх с медленным опусканием; брусья — с упора на коленях;
-          отжимания — с колен или от возвышения (дивана, скамьи). Подводящие варианты
-          засчитываются как обычные подходы — «пятёрки» придут сами.
-        </p>
+      <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 dark:border-amber-900 dark:bg-amber-950/60">
+        <button
+          type="button"
+          onClick={() => setShowBeginnerHint((prev) => !prev)}
+          aria-expanded={showBeginnerHint}
+          aria-controls="beginner-hint"
+          className="flex min-h-9 w-full items-center justify-between gap-3 text-left"
+        >
+          <span className="min-w-0 font-medium text-amber-900 dark:text-amber-100">
+            Нет пока ни одного чистого повторения?
+          </span>
+          <span
+            aria-hidden="true"
+            className={`shrink-0 text-amber-800 transition-transform dark:text-amber-200 ${showBeginnerHint ? "rotate-180" : ""}`}
+          >
+            ▾
+          </span>
+        </button>
+        {showBeginnerHint ? (
+          <p
+            id="beginner-hint"
+            className="mt-1.5 text-sm leading-6 text-amber-800 dark:text-amber-200"
+          >
+            Начните с подводящих вариантов: подтягивания — с резинкой, с поддержкой ног
+            или прыжком вверх с медленным опусканием; брусья — с упора на коленях;
+            отжимания — с колен или от возвышения (дивана, скамьи). Подводящие варианты
+            засчитываются как обычные подходы — «пятёрки» придут сами.
+          </p>
+        ) : null}
       </div>
 
       {/* Шаблоны */}
       <div>
         <h2 className="text-lg font-semibold">Готовые шаблоны</h2>
-        <div className="mt-3 grid gap-3 md:grid-cols-3">
-          {PROGRAM_TEMPLATES.map((template) => (
-            <article
-              key={template.id}
-              className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
-            >
-              <h3 className="font-semibold">{template.name}</h3>
-              <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                {template.template
-                  ? PROGRAM_TEMPLATE_LABELS_RU[template.template]
-                  : "Без шаблона"}{" "}
-                · блоков: {template.blocks.length}
-              </p>
-              {template.id === "template-fbi-minimal" ? (
-                <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
-                  Это пример сессии из одного блока (акцент на ноги). Для тренировки
-                  всего тела добавьте блоки в копию программы или переключайте
-                  упражнения прямо на экране «Тренировка».
-                </p>
-              ) : null}
-              {template.id === "template-legs-balance" ? (
-                <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
-                  Пара для баланса ног: присед развивает квадрицепс и ягодицы, обратные
-                  скандинавские догружают квадрицепс и включают бицепс бедра —
-                  передняя и задняя поверхность работают вместе.
-                </p>
-              ) : null}
-              {["template-upper-base", "template-upper-split", "template-gym"].includes(
-                template.id,
-              ) ? (
-                <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-300">
-                  После основных блоков по желанию — добивка рук: сгибания на бицепс и
-                  разгибания на трицепс коротко, почти до отказа, одной мышцей.
-                </p>
-              ) : null}
-              <ul className="mt-3 flex-1 space-y-1.5 pb-4 text-sm text-zinc-700 dark:text-zinc-200">
-                {template.blocks.map((block) => (
-                  <li key={block.id}>
-                    {block.exercise.name} —{" "}
-                    <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap tabular-nums dark:bg-zinc-800">
-                      {formatSetSeries(block.series)}
-                    </span>
-                    {block.intensityLabel ? (
-                      <span className="ml-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-emerald-800 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-200">
-                        {block.intensityLabel}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                onClick={() => applyTemplate(template)}
-                className="mt-auto min-h-12 w-full rounded-xl px-4 text-base font-medium border border-zinc-300 bg-white text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+        <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {PROGRAM_TEMPLATES.map((template) => {
+            const category = getTemplateCategory(template);
+            const description = getTemplateDescription(template);
+            const isDescriptionOpen = openTemplateDescriptionId === template.id;
+
+            return (
+              <article
+                key={template.id}
+                className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
               >
-                Использовать как основу
-              </button>
-            </article>
-          ))}
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] leading-5 font-medium ${category.className}`}
+                  >
+                    {category.label}
+                  </span>
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                    блоков: {template.blocks.length}
+                  </span>
+                  {description ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenTemplateDescriptionId(
+                          isDescriptionOpen ? null : template.id,
+                        )
+                      }
+                      aria-expanded={isDescriptionOpen}
+                      aria-controls={`template-description-${template.id}`}
+                      className="ml-auto inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-zinc-300 px-2.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    >
+                      Описание
+                      <span
+                        aria-hidden="true"
+                        className={`transition-transform ${isDescriptionOpen ? "rotate-180" : ""}`}
+                      >
+                        ▾
+                      </span>
+                    </button>
+                  ) : null}
+                </div>
+                <h3 className="mt-2 leading-snug font-semibold">{template.name}</h3>
+                {description && isDescriptionOpen ? (
+                  <p
+                    id={`template-description-${template.id}`}
+                    className="mt-2 rounded-xl bg-zinc-50 p-3 text-sm leading-6 text-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300"
+                  >
+                    {description}
+                  </p>
+                ) : null}
+                <ul className="mt-2.5 flex-1 space-y-1.5 pb-3 text-sm text-zinc-700 dark:text-zinc-200">
+                  {template.blocks.map((block) => (
+                    <BlockSummaryRow key={block.id} block={block} />
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => applyTemplate(template)}
+                  className="mt-auto min-h-11 w-full rounded-xl px-4 text-base font-medium border border-zinc-300 bg-white text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                >
+                  Использовать как основу
+                </button>
+              </article>
+            );
+          })}
         </div>
       </div>
 
@@ -614,11 +723,11 @@ export default function BuilderScreen() {
             Пока нет своих программ. Создайте новую или возьмите готовый шаблон выше.
           </p>
         ) : (
-          <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div className="mt-3 grid gap-2.5 md:grid-cols-2">
             {userPrograms.map((program) => (
               <article
                 key={program.id}
-                className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
+                className="flex h-full flex-col rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
               >
                 <h3 className="font-semibold">{program.name}</h3>
                 <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
@@ -627,19 +736,9 @@ export default function BuilderScreen() {
                     ? ` · ${PROGRAM_TEMPLATE_LABELS_RU[program.template]}`
                     : ""}
                 </p>
-                <ul className="mt-2 space-y-1 text-sm text-zinc-700 dark:text-zinc-200">
+                <ul className="mt-2 space-y-1.5 text-sm text-zinc-700 dark:text-zinc-200">
                   {program.blocks.map((block) => (
-                    <li key={block.id}>
-                      {block.exercise.name} —{" "}
-                      <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap tabular-nums dark:bg-zinc-800">
-                        {formatSetSeries(block.series)}
-                      </span>
-                      {block.intensityLabel ? (
-                        <span className="ml-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-emerald-800 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-200">
-                          {block.intensityLabel}
-                        </span>
-                      ) : null}
-                    </li>
+                    <BlockSummaryRow key={block.id} block={block} />
                   ))}
                 </ul>
                 <div className="mt-auto flex flex-wrap gap-2 pt-4">
