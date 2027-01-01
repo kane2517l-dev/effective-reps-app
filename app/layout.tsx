@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
 import ThemeApplier from "./components/ThemeApplier";
 import ServiceWorkerRegistration from "./components/ServiceWorkerRegistration";
 import MainNav from "./components/MainNav";
@@ -34,15 +33,7 @@ export default function RootLayout({
         <ServiceWorkerRegistration />
         <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-4 pb-10 sm:px-6">
           <header className="sticky top-0 z-40 -mx-4 border-b border-zinc-200 bg-zinc-50/90 px-4 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/90 sm:-mx-6 sm:px-6">
-            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <Link
-                href="/training"
-                className="truncate text-base font-semibold tracking-tight sm:text-lg"
-              >
-                Метод эффективных повторений
-              </Link>
-              <MainNav />
-            </div>
+            <MainNav />
           </header>
 
           <main className="flex-1">{children}</main>
