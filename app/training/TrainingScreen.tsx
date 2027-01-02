@@ -979,7 +979,7 @@ export default function TrainingScreen({
         ) : null}
         {sets.length > 0 ? (
           <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-            Упражнение зафиксировано до завершения серии (откатите или сохраните серию).
+            Упражнение зафиксировано до завершения серии (отмените или сохраните серию).
           </p>
         ) : null}
 
@@ -1070,7 +1070,7 @@ export default function TrainingScreen({
 
         {sets.length > 0 ? (
           <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-            Цель зафиксирована до конца серии: сначала завершите или откатите серию.
+            Цель зафиксирована до конца серии: сначала завершите серию или отмените последнее действие.
           </p>
         ) : null}
 
@@ -1282,7 +1282,7 @@ export default function TrainingScreen({
             Сохранить серию в историю
           </button>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
-            До сохранения серию можно поправить кнопкой «Откат» в нижнем баре.
+            До сохранения серию можно поправить кнопкой «Отменить» в нижнем баре.
           </p>
         </div>
       ) : null}
@@ -1371,9 +1371,13 @@ export default function TrainingScreen({
               type="button"
               onClick={undoLastSet}
               disabled={sets.length === 0}
+              aria-label="Отменить последнее действие"
               className="min-h-14 rounded-2xl bg-zinc-900 px-2 text-base font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-400"
             >
-              Откат
+              <span aria-hidden="true" className="mr-1">
+                ↶
+              </span>
+              Отменить
             </button>
           </div>
         </div>

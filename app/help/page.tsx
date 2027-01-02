@@ -166,6 +166,11 @@ export default function HelpPage() {
           пошёл. Услышали сигнал за 3 секунды и на старте — начинайте следующий подход.
           Интервал можно менять кнопками ±15 секунд прямо на экране тренировки.
         </p>
+        <p className="leading-7 text-zinc-700 dark:text-zinc-200">
+          <strong className="font-semibold">Отменить</strong> — отменяет последнее
+          засчитанное нажатие (+5, хвост или короткий минимум) в текущей серии, если
+          сбился счёт или случился мисклик.
+        </p>
       </section>
 
       <section id="format" className={`${cardClassName} scroll-mt-6 space-y-4`}>
