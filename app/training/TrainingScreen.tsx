@@ -68,6 +68,89 @@ function formatClock(totalSec: number): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+/** Русский голос для speechSynthesis (точный ru-RU, иначе любой ru*). */
+function pickRussianVoice(): SpeechSynthesisVoice | null {
+  try {
+    if (!("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices();
+    return (
+      voices.find((voice) => voice.lang.toLowerCase().replace("_", "-") === "ru-ru") ??
+      voices.find((voice) => voice.lang.toLowerCase().startsWith("ru")) ??
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Тон на Web Audio; при любой ошибке — WAV-fallback ниже. */
+function playTone(context: AudioContext, frequencyHz: number, durationSec: number) {
+  try {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.value = frequencyHz;
+    gain.gain.setValueAtTime(0.0001, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.25, context.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(
+      0.0001,
+      context.currentTime + durationSec,
+    );
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + durationSec + 0.05);
+  } catch {
+    playFallbackTone(frequencyHz, durationSec);
+  }
+}
+
+/**
+ * Fallback-тон через сгенерированный WAV (<audio>): спасает, когда AudioContext
+ * недоступен или так и остался в suspended/closed (часть мобильных браузеров).
+ */
+function playFallbackTone(frequencyHz: number, durationSec: number) {
+  try {
+    const sampleRate = 22050;
+    const frameCount = Math.max(1, Math.round(sampleRate * durationSec));
+    const buffer = new ArrayBuffer(44 + frameCount * 2);
+    const view = new DataView(buffer);
+    const writeString = (offset: number, value: string) => {
+      for (let i = 0; i < value.length; i += 1) {
+        view.setUint8(offset + i, value.charCodeAt(i));
+      }
+    };
+    writeString(0, "RIFF");
+    view.setUint32(4, 36 + frameCount * 2, true);
+    writeString(8, "WAVE");
+    writeString(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeString(36, "data");
+    view.setUint32(40, frameCount * 2, true);
+    for (let i = 0; i < frameCount; i += 1) {
+      const envelope = 1 - (i / frameCount) * 0.6;
+      const sample = Math.sin((2 * Math.PI * frequencyHz * i) / sampleRate) * envelope * 0.5;
+      view.setInt16(44 + i * 2, Math.round(sample * 32767), true);
+    }
+    const url = URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+    const audio = new Audio(url);
+    audio.volume = 0.9;
+    void audio.play().catch(() => undefined);
+    window.setTimeout(
+      () => URL.revokeObjectURL(url),
+      Math.round((durationSec + 0.6) * 1000),
+    );
+  } catch {
+    // Fallback опционален: отказ звука не должен ломать таймер.
+  }
+}
+
 function SoundIcon({ enabled }: { enabled: boolean }) {
   return (
     <svg
@@ -300,10 +383,13 @@ export default function TrainingScreen({
     () => [...EXERCISE_PRESETS, ...customExercises],
     [customExercises],
   );
+  const [voiceHint, setVoiceHint] = useState<string | null>(null);
   const [savedRecord, setSavedRecord] = useState<WorkoutHistoryRecord | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const audioContextRef = useRef<AudioContext | null>(null);
+  const russianVoiceRef = useRef<SpeechSynthesisVoice | null>(null);
+  const speechRequestRef = useRef(0);
   const announcedSecondRef = useRef<number | null>(null);
   const preAnnouncedRef = useRef(false);
   const startAnnouncedRef = useRef(false);
@@ -398,77 +484,130 @@ export default function TrainingScreen({
     return () => window.clearInterval(timer);
   }, [intervalStartedAt]);
 
-  function ensureAudioContext(): AudioContext | null {
+  // Голоса TTS часто подгружаются асинхронно: греем список и ждём voiceschanged.
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+    const refreshVoice = () => {
+      const voice = pickRussianVoice();
+      if (voice) russianVoiceRef.current = voice;
+    };
+    refreshVoice();
+    window.speechSynthesis.addEventListener("voiceschanged", refreshVoice);
+    return () =>
+      window.speechSynthesis.removeEventListener("voiceschanged", refreshVoice);
+  }, []);
+
+  /**
+   * Разблокировка/подъём AudioContext. Вызов resume() происходит синхронно
+   * в начале (важно внутри жеста пользователя на мобильных), промис ждём
+   * максимум 300 мс; закрытый контекст пересоздаём.
+   */
+  async function ensureAudioContext(): Promise<AudioContext | null> {
     try {
-      if (!audioContextRef.current) {
+      let context = audioContextRef.current;
+      if (!context || context.state === "closed") {
         const AudioContextCtor =
           window.AudioContext ??
           (window as Window & { webkitAudioContext?: typeof AudioContext })
             .webkitAudioContext;
         if (!AudioContextCtor) return null;
-        audioContextRef.current = new AudioContextCtor();
+        context = new AudioContextCtor();
+        audioContextRef.current = context;
       }
-      if (audioContextRef.current.state === "suspended") {
-        void audioContextRef.current.resume();
+      if (context.state !== "running") {
+        await Promise.race([
+          context.resume(),
+          new Promise<void>((resolve) => {
+            window.setTimeout(resolve, 300);
+          }),
+        ]).catch(() => undefined);
       }
-      return audioContextRef.current;
+      return context;
     } catch {
       return null;
     }
   }
 
-  function beep(frequencyHz: number, durationSec: number) {
-    const context = ensureAudioContext();
-    if (!context) return;
-    try {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.type = "sine";
-      oscillator.frequency.value = frequencyHz;
-      gain.gain.setValueAtTime(0.0001, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.25, context.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(
-        0.0001,
-        context.currentTime + durationSec,
-      );
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.start();
-      oscillator.stop(context.currentTime + durationSec + 0.05);
-    } catch {
-      // Звук — опциональная подсказка: отказ браузера не должен ломать тренировку.
+  /** Сигнал: сначала пробуем Web Audio после resume(), иначе WAV-fallback. */
+  async function beep(frequencyHz: number, durationSec: number) {
+    const context = await ensureAudioContext();
+    if (context && context.state === "running") {
+      playTone(context, frequencyHz, durationSec);
+    } else {
+      playFallbackTone(frequencyHz, durationSec);
     }
   }
 
+  /**
+   * Голосовая подсказка: cancel() перед новой фразой, lang ru-RU и русский
+   * голос (список мог догрузиться через voiceschanged). Если TTS нет или
+   * фраза не стартовала за таймаут — тихо откатываемся на звуковой сигнал
+   * и показываем статус «Голос недоступен на устройстве».
+   */
   function speak(text: string) {
+    speechRequestRef.current += 1;
+    const requestId = speechRequestRef.current;
+    let started = false;
     try {
-      if (!("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
+      if (!("speechSynthesis" in window)) {
+        setVoiceHint("Голос недоступен на устройстве");
+        if (soundEnabled) void beep(660, 0.15);
+        return;
+      }
+      const synth = window.speechSynthesis;
+      synth.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = "ru-RU";
       utterance.rate = 1;
-      window.speechSynthesis.speak(utterance);
+      const voice = pickRussianVoice() ?? russianVoiceRef.current;
+      if (voice) {
+        utterance.voice = voice;
+        russianVoiceRef.current = voice;
+      }
+      utterance.onstart = () => {
+        started = true;
+        if (speechRequestRef.current === requestId) setVoiceHint(null);
+      };
+      utterance.onerror = (event) => {
+        if (speechRequestRef.current !== requestId) return;
+        if (event.error === "canceled" || event.error === "interrupted") return;
+        setVoiceHint("Голос недоступен на устройстве");
+        if (soundEnabled) void beep(660, 0.15);
+      };
+      synth.speak(utterance);
+      // Некоторые Android-браузеры молча не стартуют фразу: watchdog по onstart.
+      window.setTimeout(() => {
+        if (speechRequestRef.current !== requestId || started) return;
+        if (!synth.speaking && !synth.pending) {
+          setVoiceHint("Голос недоступен на устройстве");
+          if (soundEnabled) void beep(660, 0.12);
+        }
+      }, 1200);
     } catch {
-      // Web Speech API опционален и может быть недоступен.
+      if (speechRequestRef.current === requestId) {
+        setVoiceHint("Голос недоступен на устройстве");
+      }
+      if (soundEnabled) void beep(660, 0.15);
     }
   }
 
   // Beep за 3/2/1 сек до старта и на самом старте подхода.
   useEffect(() => {
     if (intervalStartedAt === null) return;
-    if (remainingSec === 5 && !preAnnouncedRef.current) {
+    if (remainingSec <= 5 && remainingSec > 0 && !preAnnouncedRef.current) {
       preAnnouncedRef.current = true;
-      if (soundEnabled) beep(720, 0.08);
+      if (soundEnabled) void beep(720, 0.08);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- speak лишь ставит подсказку о недоступности голоса
       if (speechEnabled) speak("Приготовьтесь");
     }
     if (remainingSec >= 1 && remainingSec <= 3 && announcedSecondRef.current !== remainingSec) {
       announcedSecondRef.current = remainingSec;
-      if (soundEnabled) beep(660, 0.12);
+      if (soundEnabled) void beep(660, 0.12);
       if (speechEnabled) speak(String(remainingSec));
     }
     if (remainingSec === 0 && !startAnnouncedRef.current) {
       startAnnouncedRef.current = true;
-      if (soundEnabled) beep(880, 0.35);
+      if (soundEnabled) void beep(880, 0.35);
       if (speechEnabled) speak("Старт");
     }
     // beep/speak намеренно вне зависимостей: эффект срабатывает по remainingSec.
@@ -496,13 +635,14 @@ export default function TrainingScreen({
   }
 
   function toggleTimer() {
-    ensureAudioContext();
+    void ensureAudioContext();
     if (timerRunning) {
       setPausedRemainingSec(clamp(remainingSec, 0, cadenceSec));
       resetAnnouncer();
       setIntervalStartedAt(null);
       return;
     }
+    void beep(880, 0.12);
     // eslint-disable-next-line react-hooks/purity -- обработчик события, не рендер
     const nowMs = Date.now();
     const resumeAt =
@@ -513,6 +653,19 @@ export default function TrainingScreen({
     setIntervalStartedAt(resumeAt);
     setPausedRemainingSec(null);
     setSessionStartedAt((prev) => prev ?? nowMs);
+  }
+
+  /** Диагностика в один клик: тон через разблокированный AudioContext и тестовая фраза. */
+  function testAudioFeedback() {
+    setVoiceHint(null);
+    void ensureAudioContext().then((context) => {
+      if (context && context.state === "running") {
+        playTone(context, 880, 0.18);
+      } else {
+        playFallbackTone(880, 0.18);
+      }
+    });
+    speak("Тест голоса");
   }
 
   function adjustCadence(nextCadenceSec: number) {
@@ -529,7 +682,7 @@ export default function TrainingScreen({
   }
 
   function recordFullSet() {
-    ensureAudioContext();
+    void ensureAudioContext();
     // eslint-disable-next-line react-hooks/purity -- обработчик события, не рендер
     const at = Date.now();
     setSavedRecord(null);
@@ -555,13 +708,13 @@ export default function TrainingScreen({
       sessionStartedAt === null ? 0 : Math.max(0, (at - sessionStartedAt) / 60000),
     );
     stopInterval();
-    ensureAudioContext();
-    if (soundEnabled) beep(520, 0.15);
+    void ensureAudioContext();
+    if (soundEnabled) void beep(520, 0.15);
   }
 
   function recordTailSet(reps: number) {
     if (fullSets < 1) return;
-    ensureAudioContext();
+    void ensureAudioContext();
     finishSeries({
       reps,
       kind: "tail",
@@ -573,7 +726,7 @@ export default function TrainingScreen({
 
   function finishWithoutTail() {
     if (fullSets < 1) return;
-    ensureAudioContext();
+    void ensureAudioContext();
     finishSeries();
   }
 
@@ -603,7 +756,7 @@ export default function TrainingScreen({
   function goToNextBlock() {
     const next = programQueue[blockIndex + 1];
     if (!next) return;
-    ensureAudioContext();
+    void ensureAudioContext();
     setBlockIndex(blockIndex + 1);
     setExerciseSelection(next.exerciseId);
     setTargetReps(next.targetReps);
@@ -636,7 +789,7 @@ export default function TrainingScreen({
 
   function recordShortSet(reps: number) {
     if (sets.length > 0 || finished) return;
-    ensureAudioContext();
+    void ensureAudioContext();
     // eslint-disable-next-line react-hooks/purity -- обработчик события, не рендер
     const at = Date.now();
     const short: RecordedSet = {
@@ -658,8 +811,8 @@ export default function TrainingScreen({
       setSessionStartedAt(at);
     }
     stopInterval();
-    ensureAudioContext();
-    if (soundEnabled) beep(520, 0.15);
+    void ensureAudioContext();
+    if (soundEnabled) void beep(520, 0.15);
     if (speechEnabled) speak("Серия завершена");
   }
 
@@ -763,8 +916,9 @@ export default function TrainingScreen({
                 }
                 title={soundEnabled ? "Звук: вкл" : "Звук: выкл"}
                 onClick={() => {
-                  ensureAudioContext();
-                  updateSettings({ soundEnabled: !soundEnabled });
+                  const nextEnabled = !soundEnabled;
+                  updateSettings({ soundEnabled: nextEnabled });
+                  if (nextEnabled) void beep(880, 0.15);
                 }}
                 className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition ${
                   soundEnabled
@@ -784,8 +938,18 @@ export default function TrainingScreen({
                 }
                 title={speechEnabled ? "Голос: вкл" : "Голос: выкл"}
                 onClick={() => {
-                  ensureAudioContext();
-                  updateSettings({ speechEnabled: !speechEnabled });
+                  const nextEnabled = !speechEnabled;
+                  updateSettings({ speechEnabled: nextEnabled });
+                  if (nextEnabled) {
+                    void ensureAudioContext();
+                    speak("Голос включён");
+                  } else {
+                    try {
+                      window.speechSynthesis?.cancel();
+                    } catch {
+                      // Отсутствие TTS не должно ломать выключение тумблера.
+                    }
+                  }
                 }}
                 className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition ${
                   speechEnabled
@@ -796,6 +960,15 @@ export default function TrainingScreen({
                 <VoiceIcon enabled={speechEnabled} />
               </button>
             </div>
+            <button
+              type="button"
+              onClick={testAudioFeedback}
+              aria-label="Проверить звук и голос"
+              title="Тест звука и голоса"
+              className="inline-flex min-h-9 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 px-3 text-xs font-medium text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-300 dark:hover:bg-zinc-700"
+            >
+              Тест
+            </button>
           </div>
         </div>
 
@@ -810,6 +983,15 @@ export default function TrainingScreen({
                 ? `Пауза · осталось ${formatClock(remainingSec)}`
                 : `Интервал ${cadenceSec} сек · лимит ${timeCapMinutes} мин · таймер остановлен`}
         </p>
+
+        {voiceHint ? (
+          <p
+            role="status"
+            className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-300"
+          >
+            {voiceHint}
+          </p>
+        ) : null}
 
         <div className="mt-5 h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
           <div
